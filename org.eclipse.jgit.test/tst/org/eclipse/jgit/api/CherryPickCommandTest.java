@@ -16,6 +16,7 @@ import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_MERGE_SECTION;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -29,10 +30,13 @@ import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.MultipleParentsNotAllowedException;
+import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.events.ChangeRecorder;
 import org.eclipse.jgit.events.ListenerHandle;
+import org.eclipse.jgit.junit.JGitTestUtil;
 import org.eclipse.jgit.junit.RepositoryTestCase;
+import org.eclipse.jgit.lib.AbbreviatedObjectId;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -136,6 +140,8 @@ public class CherryPickCommandTest extends RepositoryTestCase {
 					.include(fixingA).call();
 			assertEquals(CherryPickResult.CherryPickStatus.OK,
 					result.getStatus());
+			assertFalse(new File(db.getDirectory(), Constants.SEQUENCER_DIR)
+					.exists());
 
 			Iterator<RevCommit> history = git.log().call().iterator();
 			assertEquals("fixed a", history.next().getFullMessage());
@@ -143,6 +149,142 @@ public class CherryPickCommandTest extends RepositoryTestCase {
 			assertEquals("create b", history.next().getFullMessage());
 			assertEquals("create a", history.next().getFullMessage());
 			assertFalse(history.hasNext());
+		}
+	}
+
+	@Test
+	public void testSequencerStateWrittenOnMultiCommitConflict()
+			throws Exception {
+		try (Git git = new Git(db)) {
+			writeTrashFile("a", "first line\nsecond line\nthird line\n");
+			git.add().addFilepattern("a").call();
+			RevCommit firstCommit = git.commit().setMessage("create a").call();
+
+			writeTrashFile("a", "conflicting change\n");
+			git.add().addFilepattern("a").call();
+			RevCommit conflictingA = git.commit().setMessage("conflicting a")
+					.call();
+
+			writeTrashFile("b", "unrelated");
+			git.add().addFilepattern("b").call();
+			RevCommit unrelatedB = git.commit().setMessage("create b").call();
+
+			writeTrashFile("c", "unrelated");
+			git.add().addFilepattern("c").call();
+			RevCommit unrelatedC = git.commit().setMessage("create c").call();
+
+			git.branchCreate().setName("side").setStartPoint(firstCommit)
+					.call();
+			checkoutBranch("refs/heads/side");
+			writeTrashFile("a", "conflicts with conflictingA\n");
+			git.add().addFilepattern("a").call();
+			git.commit().setMessage("create side conflict").call();
+
+			ObjectId originalHead = db.resolve(Constants.HEAD);
+
+			CherryPickResult result = git.cherryPick()
+					.include(conflictingA.getId()).include(unrelatedB.getId())
+					.call();
+			assertEquals(CherryPickResult.CherryPickStatus.CONFLICTING,
+					result.getStatus());
+
+			// The sequencer state must survive the conflict so that
+			// "cherry-pick --continue/--skip/--abort" can resume the still
+			// pending pick(s).
+			File todoFile = new File(db.getDirectory(),
+					Constants.SEQUENCER_TODO_FILE);
+			assertTrue(todoFile.exists());
+			String todo = JGitTestUtil.read(todoFile);
+			assertEquals("pick "
+					+ AbbreviatedObjectId.fromObjectId(conflictingA).name()
+					+ " conflicting a\n" + "pick "
+					+ AbbreviatedObjectId.fromObjectId(unrelatedB).name()
+					+ " create b\n", todo);
+
+			File headFile = new File(db.getDirectory(),
+					Constants.SEQUENCER_HEAD_FILE);
+			assertTrue(headFile.exists());
+			assertEquals(originalHead.name(),
+					JGitTestUtil.read(headFile).trim());
+
+			assertTrue(new File(db.getDirectory(),
+					Constants.SEQUENCER_ABORT_SAFETY_FILE).exists());
+
+			// Starting a new multi-commit cherry-pick/revert while the
+			// sequencer state from the interrupted one is still around must be
+			// rejected, just like native Git does.
+			try {
+				git.cherryPick().include(unrelatedB.getId())
+						.include(unrelatedC.getId()).call();
+				fail("expected WrongRepositoryStateException");
+			} catch (WrongRepositoryStateException expected) {
+				// good
+			}
+			try {
+				git.revert().include(unrelatedB.getId())
+						.include(unrelatedC.getId()).call();
+				fail("expected WrongRepositoryStateException");
+			} catch (WrongRepositoryStateException expected) {
+				// good
+			}
+		}
+	}
+
+	@Test
+	public void testNoSequencerStateForSingleCommitCherryPick()
+			throws Exception {
+		try (Git git = new Git(db)) {
+			RevCommit sideCommit = prepareCherryPick(git);
+
+			git.cherryPick().include(sideCommit.getId()).call();
+
+			assertFalse(new File(db.getDirectory(), Constants.SEQUENCER_DIR)
+					.exists());
+		}
+	}
+
+	@Test
+	public void testSingleCommitCherryPickDuringMultiCommitCherryPick()
+			throws Exception {
+		try (Git git = new Git(db)) {
+			RevCommit sideCommit = prepareCherryPick(git);
+			RevCommit addB = commitFile("b", "b", "side");
+			RevCommit addC = commitFile("c", "c", "side");
+
+			assertEquals(CherryPickStatus.CONFLICTING, git.cherryPick()
+					.include(sideCommit).include(addB).call().getStatus());
+			writeTrashFile("a", "a(resolved)");
+			git.add().addFilepattern("a").call();
+			git.commit().setMessage("resolved").call();
+
+			CherryPickResult result = git.cherryPick().include(addC).call();
+			assertEquals(CherryPickStatus.OK, result.getStatus());
+			checkFile(new File(db.getWorkTree(), "c"), "c");
+			assertTrue(new File(db.getDirectory(),
+					Constants.SEQUENCER_TODO_FILE).exists());
+		}
+	}
+
+	@Test
+	public void testSingleCommitCherryPickDuringMultiCommitRevert()
+			throws Exception {
+		try (Git git = new Git(db)) {
+			prepareCherryPick(git);
+			RevCommit masterA = commitFile("a", "a(master2)", "master");
+			RevCommit masterB = commitFile("b", "b", "master");
+			commitFile("a", "a(master3)", "master");
+			RevCommit addC = commitFile("c", "c", "side");
+
+			assertNull(git.revert().include(masterA).include(masterB).call());
+			writeTrashFile("a", "a(resolved)");
+			git.add().addFilepattern("a").call();
+			git.commit().setMessage("resolved").call();
+
+			CherryPickResult result = git.cherryPick().include(addC).call();
+			assertEquals(CherryPickStatus.OK, result.getStatus());
+			checkFile(new File(db.getWorkTree(), "c"), "c");
+			assertTrue(new File(db.getDirectory(),
+					Constants.SEQUENCER_TODO_FILE).exists());
 		}
 	}
 
