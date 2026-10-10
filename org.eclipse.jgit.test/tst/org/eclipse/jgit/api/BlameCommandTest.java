@@ -12,17 +12,29 @@ package org.eclipse.jgit.api;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.text.MessageFormat;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.jgit.api.MergeCommand.FastForwardMode;
 import org.eclipse.jgit.api.ResetCommand.ResetType;
+import org.eclipse.jgit.api.errors.InvalidConfigurationException;
 import org.eclipse.jgit.blame.BlameResult;
 import org.eclipse.jgit.diff.RawTextComparator;
+import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
+import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.junit.RepositoryTestCase;
+import org.eclipse.jgit.junit.TestRepository;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.CoreConfig.AutoCRLF;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.junit.Test;
@@ -560,4 +572,172 @@ public class BlameCommandTest extends RepositoryTestCase {
 		}
 	}
 
+	private static final String IGNORE_FILE = ".git-blame-ignore-revs";
+
+	/**
+	 * Creates a file with lines "a", "b" and "c", then two commits that
+	 * re-indent "b" and "c". Ignoring a re-indenting commit blames its line on
+	 * the first commit.
+	 */
+	private static RevCommit[] abcHistory(Repository repo) throws Exception {
+		try (TestRepository<Repository> tr = new TestRepository<>(repo)) {
+			// Keep repo open after tr closes it.
+			repo.incrementOpen();
+			RevCommit c1 = tr.commit().add("file.txt", "a\nb\nc\n").create();
+			RevCommit c2 = tr.commit().parent(c1).add("file.txt", "a\n  b\nc\n")
+					.create();
+			RevCommit c3 = tr.commit().parent(c2)
+					.add("file.txt", "a\n  b\n  c\n").create();
+			return new RevCommit[] { c1, c2, c3 };
+		}
+	}
+
+	private static BlameResult blame(Repository repo, RevCommit start)
+			throws Exception {
+		return new BlameCommand(repo).setFilePath("file.txt")
+				.setStartCommit(start).call();
+	}
+
+	private static void assertSources(BlameResult result,
+			RevCommit... expected) {
+		assertEquals(expected.length, result.getResultContents().size());
+		for (int i = 0; i < expected.length; i++) {
+			assertEquals("line " + i, expected[i], result.getSourceCommit(i));
+		}
+	}
+
+	private void setIgnoreRevsFiles(Repository repo, String... values)
+			throws Exception {
+		StoredConfig config = repo.getConfig();
+		config.setStringList("blame", null, "ignoreRevsFile",
+				Arrays.asList(values));
+		config.save();
+	}
+
+	@Test
+	public void testIgnoreRevsFile() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile(IGNORE_FILE, "# reformatting commits\r\n" //
+				+ "\r\n" //
+				+ "\r" + c[1].name() + "\r \n" //
+				+ " \t" + c[2].name().toUpperCase(Locale.ROOT) + " # why\r\n" //
+				+ "1111111111111111111111111111111111111111#unknown\r\n");
+		setIgnoreRevsFiles(db, IGNORE_FILE);
+		assertSources(blame(db, c[2]), c[0], c[0], c[0]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileMissing() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile(IGNORE_FILE, c[1].name() + '\n');
+		setIgnoreRevsFiles(db, "missing", "", IGNORE_FILE);
+		InvalidConfigurationException e = assertThrows(
+				InvalidConfigurationException.class, () -> blame(db, c[2]));
+		assertEquals(
+				MessageFormat.format(JGitText.get().cannotReadIgnoreRevsFile,
+						new File(db.getWorkTree(), "missing")),
+				e.getMessage());
+	}
+
+	@Test
+	public void testIgnoreRevsFileBadLine() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		String id = c[1].name();
+		setIgnoreRevsFiles(db, ":(optional)" + IGNORE_FILE);
+		for (String bad : List.of(c[1].abbreviate(7).name(), id + '0',
+				id.substring(1) + 'g', id.substring(1) + '\u0131',
+				'\u000b' + id, id + '\f', id + '\r' + id)) {
+			writeTrashFile(IGNORE_FILE, id + "\n# comment\n" + bad + '\n');
+			InvalidConfigurationException e = assertThrows(
+					InvalidConfigurationException.class, () -> blame(db, c[2]));
+			assertEquals(MessageFormat.format(JGitText.get().badIgnoreRevsLine,
+					new File(db.getWorkTree(), IGNORE_FILE),
+					Integer.toString(3), bad), e.getMessage());
+		}
+	}
+
+	@Test
+	public void testIgnoreRevsFileParsedEmptyValue() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile(IGNORE_FILE, c[1].name() + '\n');
+		write(db.getConfig().getFile(),
+				"[blame]\n\tignoreRevsFile =\n" + "\tignoreRevsFile = "
+						+ IGNORE_FILE + '\n' + "\tignoreRevsFile\n");
+		db.getConfig().load();
+		assertSources(blame(db, c[2]), c[0], c[0], c[2]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileMultipleFiles() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile("one", c[1].name() + '\n');
+		File two = writeTrashFile("two", c[2].name());
+		setIgnoreRevsFiles(db, "one", two.getAbsolutePath());
+		assertSources(blame(db, c[2]), c[0], c[0], c[0]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileInMemoryRepository() throws Exception {
+		try (InMemoryRepository repo = new InMemoryRepository(
+				new DfsRepositoryDescription("test"))) {
+			assertNull(repo.getFS());
+			RevCommit[] c = abcHistory(repo);
+			File file = new File(createTempDirectory("ignore"), IGNORE_FILE);
+			write(file, c[1].name() + '\n');
+			setIgnoreRevsFiles(repo, file.getAbsolutePath());
+			// Without a local file system no files are read.
+			assertSources(blame(repo, c[2]), c[0], c[1], c[2]);
+		}
+	}
+
+	@Test
+	public void testIgnoreRevsFileOptionalAndEmpty() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile("one", c[1].name() + '\n');
+		writeTrashFile("two", c[2].name() + '\n');
+		setIgnoreRevsFiles(db, ":(optional)one", "", ":(optional)",
+				":(optional)missing", "two");
+		assertSources(blame(db, c[2]), c[0], c[0], c[0]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileInHomeDirectory() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		write(new File(db.getFS().userHome(), "ignore-revs"),
+				c[1].name() + '\n');
+		setIgnoreRevsFiles(db, ":(optional)~/ignore-revs");
+		assertSources(blame(db, c[2]), c[0], c[0], c[2]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileInBareRepository() throws Exception {
+		try (Repository bare = createBareRepository()) {
+			RevCommit[] c = abcHistory(bare);
+			File file = new File(createTempDirectory("ignore"), IGNORE_FILE);
+			write(file, c[1].name() + '\n');
+			setIgnoreRevsFiles(bare, IGNORE_FILE, file.getAbsolutePath());
+			assertSources(blame(bare, c[2]), c[0], c[0], c[2]);
+		}
+	}
+
+	@Test
+	public void testIgnoreRevsFileCombinedWithSetIgnoreRevs() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile(IGNORE_FILE, c[1].name() + '\n');
+		setIgnoreRevsFiles(db, IGNORE_FILE);
+		BlameResult result = new BlameCommand(db).setFilePath("file.txt")
+				.setStartCommit(c[2]).setIgnoreRevs(List.of(c[2])).call();
+		assertSources(result, c[0], c[0], c[0]);
+	}
+
+	@Test
+	public void testIgnoreRevsFileNotUsed() throws Exception {
+		RevCommit[] c = abcHistory(db);
+		writeTrashFile(IGNORE_FILE, c[1].name() + '\n');
+		setIgnoreRevsFiles(db, IGNORE_FILE, "missing");
+		BlameResult result = new BlameCommand(db).setFilePath("file.txt")
+				.setStartCommit(c[2]).setIgnoreRevs(List.of(c[2]))
+				.setUseIgnoreRevsFile(false).call();
+		assertSources(result, c[0], c[1], c[0]);
+	}
 }
