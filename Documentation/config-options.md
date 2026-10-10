@@ -9,6 +9,12 @@
 
 For details on native git options see also the official [git config documentation](https://git-scm.com/docs/git-config).
 
+## __blame__ options
+
+|  option | default | git option | description |
+|---------|---------|------------|-------------|
+| `blame.ignoreRevsFile` | | &#x2705; | Files listing commits that `BlameCommand` ignores, one full commit id per line; blank lines and text after `#` are ignored. If `.git-blame-ignore-revs` at the top of the working tree is a readable regular file and not a symbolic link, it is used in addition, before the configured files. May be set multiple times; an empty value clears the list, including the default file. Relative paths are resolved against the top of the working tree and skipped in bare repositories. Supports `~/`. Blame fails if the key has no value, if a line is not a full object id, or if a configured file cannot be read, unless it is missing and has the `:(optional)` prefix. Not read for repositories without a local file system. |
+
 ## __commitGraph__ options
 
 |  option | default | git option | description |

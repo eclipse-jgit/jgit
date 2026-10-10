@@ -1163,4 +1163,18 @@ public final class ConfigConstants {
 	 * @since 7.6
 	 */
 	public static final String CONFIG_KEY_PACK_REFS = "packRefs";
+
+	/**
+	 * The "blame" section
+	 *
+	 * @since 8.1
+	 */
+	public static final String CONFIG_BLAME_SECTION = "blame";
+
+	/**
+	 * The "ignoreRevsFile" key
+	 *
+	 * @since 8.1
+	 */
+	public static final String CONFIG_KEY_IGNORE_REVS_FILE = "ignoreRevsFile";
 }
