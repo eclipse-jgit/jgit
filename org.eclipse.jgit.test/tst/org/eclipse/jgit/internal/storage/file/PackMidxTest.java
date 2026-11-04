@@ -345,10 +345,20 @@ public class PackMidxTest extends LocalDiskRepositoryTestCase {
 	}
 
 	/**
-	 * A bitmap with RIDX and BTMP remains usable for bitmap-assisted packing.
+	 * A missing BTMP chunk must not cause a bitmap-covered object to be packed
+	 * again when an uncovered tip requires a walk.
 	 */
 	@Test
+	public void midxBitmapWithoutBtmpChunkDoesNotDuplicate() throws Exception {
+		assertMidxBitmapIsUsed(false);
+	}
+
+	@Test
 	public void midxBitmapWithBtmpChunkDoesNotDuplicate() throws Exception {
+		assertMidxBitmapIsUsed(true);
+	}
+
+	private void assertMidxBitmapIsUsed(boolean withBtmp) throws Exception {
 		TestRepository<Repository>.BranchBuilder branch = tr
 				.branch("refs/heads/main");
 		branch.commit().add("shared", "shared").create();
@@ -361,6 +371,10 @@ public class PackMidxTest extends LocalDiskRepositoryTestCase {
 		NullProgressMonitor pm = NullProgressMonitor.INSTANCE;
 		MidxWriter.writeMidx(pm, repo, repo.getObjectDatabase().getPacks(),
 				midxFile, new PackConfig(repo));
+
+		if (!withBtmp) {
+			stripBtmpChunk(midxFile);
+		}
 
 		// BranchBuilder keeps the shared blob in the uncovered tip's tree.
 		RevCommit tip = branch.commit().add("d", "d").create();
