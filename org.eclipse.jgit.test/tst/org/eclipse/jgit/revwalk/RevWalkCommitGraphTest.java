@@ -16,6 +16,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -31,6 +33,7 @@ import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.filter.MessageRevFilter;
 import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.treewalk.filter.AndTreeFilter;
@@ -70,6 +73,7 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 		assertEquals(expected.getTree(), actual.getTree());
 		assertEquals(expected.getCommitTime(), actual.getCommitTime());
 		assertArrayEquals(expected.getParents(), actual.getParents());
+		assertSame(rw.lookupOrNull(expected), actual);
 		if (expectBody) {
 			assertNotNull(actual.getRawBuffer());
 			assertArrayEquals(expected.getRawBuffer(), actual.getRawBuffer());
@@ -121,6 +125,253 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 		rw.parseHeaders(inGraphNoBody);
 		assertEquals(0, getCachedBytesCalls);
 		assertParsedCommit(c2, inGraphNoBody, 2, false);
+	}
+
+	@Test
+	public void testParseCommit() throws Exception {
+		commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		// No commit-graph, retainBody = true (default)
+		reinitializeRevWalk();
+		assertTrue(rw.isRetainBody());
+		RevCommit noGraphWithBody = rw.parseCommit(c2);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, noGraphWithBody,
+				Constants.COMMIT_GENERATION_UNKNOWN, true);
+		assertSame(noGraphWithBody, rw.lookupOrNull(c2));
+		assertSame(noGraphWithBody, rw.parseCommit(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		// No commit-graph, retainBody = false
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		assertFalse(rw.isRetainBody());
+		RevCommit noGraphNoBody = rw.parseCommit(c2);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, noGraphNoBody,
+				Constants.COMMIT_GENERATION_UNKNOWN, false);
+		assertSame(noGraphNoBody, rw.lookupOrNull(c2));
+		assertSame(noGraphNoBody, rw.parseCommit(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		enableAndWriteCommitGraph();
+
+		// With commit-graph, retainBody = true (default)
+		reinitializeRevWalk();
+		assertTrue(rw.isRetainBody());
+		RevCommit inGraphWithBody = rw.parseCommit(c2);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, inGraphWithBody, 2, true);
+		assertSame(inGraphWithBody, rw.lookupOrNull(c2));
+		assertSame(inGraphWithBody, rw.parseCommit(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		// With commit-graph, retainBody = false
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		assertFalse(rw.isRetainBody());
+		RevCommit inGraphNoBody = rw.parseCommit(c2);
+		assertEquals(0, getCachedBytesCalls);
+		assertParsedCommit(c2, inGraphNoBody, 2, false);
+		assertSame(inGraphNoBody, rw.lookupOrNull(c2));
+		assertSame(inGraphNoBody, rw.parseCommit(c2));
+		assertEquals(0, getCachedBytesCalls);
+	}
+
+	@Test
+	public void testParseAny() throws Exception {
+		commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		// No commit-graph, retainBody = true (default)
+		reinitializeRevWalk();
+		assertTrue(rw.isRetainBody());
+		RevObject noGraphWithBody = rw.parseAny(c2);
+		assertTrue(noGraphWithBody instanceof RevCommit);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, (RevCommit) noGraphWithBody,
+				Constants.COMMIT_GENERATION_UNKNOWN, true);
+		assertSame(noGraphWithBody, rw.lookupOrNull(c2));
+		assertSame(noGraphWithBody, rw.parseAny(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		// No commit-graph, retainBody = false
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		assertFalse(rw.isRetainBody());
+		RevObject noGraphNoBody = rw.parseAny(c2);
+		assertTrue(noGraphNoBody instanceof RevCommit);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, (RevCommit) noGraphNoBody,
+				Constants.COMMIT_GENERATION_UNKNOWN, false);
+		assertSame(noGraphNoBody, rw.lookupOrNull(c2));
+		assertSame(noGraphNoBody, rw.parseAny(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		enableAndWriteCommitGraph();
+
+		// With commit-graph, retainBody = true (default)
+		reinitializeRevWalk();
+		assertTrue(rw.isRetainBody());
+		RevObject inGraphWithBody = rw.parseAny(c2);
+		assertTrue(inGraphWithBody instanceof RevCommit);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c2, (RevCommit) inGraphWithBody, 2, true);
+		assertSame(inGraphWithBody, rw.lookupOrNull(c2));
+		assertSame(inGraphWithBody, rw.parseAny(c2));
+		assertEquals(1, getCachedBytesCalls);
+
+		// With commit-graph, retainBody = false
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		assertFalse(rw.isRetainBody());
+		RevObject inGraphNoBody = rw.parseAny(c2);
+		assertTrue(inGraphNoBody instanceof RevCommit);
+		assertEquals(0, getCachedBytesCalls);
+		assertParsedCommit(c2, (RevCommit) inGraphNoBody, 2, false);
+		assertSame(inGraphNoBody, rw.lookupOrNull(c2));
+		assertSame(inGraphNoBody, rw.parseAny(c2));
+		assertEquals(0, getCachedBytesCalls);
+	}
+
+	@Test
+	public void testParseAnyWithSubclassOverridingCreateCommit()
+			throws Exception {
+		commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		enableAndWriteCommitGraph();
+
+		// Subclass overriding 1-arg createCommit(AnyObjectId)
+		try (CustomRevWalk customRw = new CustomRevWalk(db)) {
+			customRw.setRetainBody(false);
+			RevObject obj = customRw.parseAny(c2);
+			assertTrue(obj instanceof CustomRevCommit);
+			assertTrue((obj.flags & RevWalk.PARSED) != 0);
+			// 1-arg createCommit sets graphPosition = -1,
+			// falling back to disk
+			assertEquals(Constants.COMMIT_GENERATION_UNKNOWN,
+					((RevCommit) obj).getGeneration());
+			assertNull(((RevCommit) obj).getRawBuffer());
+			assertEquals(1, customRw.getCachedBytesCalls);
+			assertSame(obj, customRw.lookupOrNull(c2));
+			assertSame(obj, customRw.parseAny(c2));
+			assertEquals(1, customRw.getCachedBytesCalls);
+		}
+
+		// Also verify retainBody = true
+		try (CustomRevWalk customRw = new CustomRevWalk(db)) {
+			assertTrue(customRw.isRetainBody());
+			RevObject obj = customRw.parseAny(c2);
+			assertTrue(obj instanceof CustomRevCommit);
+			assertTrue((obj.flags & RevWalk.PARSED) != 0);
+			assertEquals(1, customRw.getCachedBytesCalls);
+			assertNotNull(((RevCommit) obj).getRawBuffer());
+			assertSame(obj, customRw.lookupOrNull(c2));
+			assertSame(obj, customRw.parseAny(c2));
+			assertEquals(1, customRw.getCachedBytesCalls);
+		}
+
+		// Subclass overriding 2-arg createCommit(AnyObjectId, int)
+		try (CustomGraphRevWalk graphRw = new CustomGraphRevWalk(db)) {
+			graphRw.setRetainBody(false);
+			RevObject obj = graphRw.parseAny(c2);
+			assertTrue(obj instanceof CustomRevCommit);
+			RevCommit parsed = (RevCommit) obj;
+			assertTrue((parsed.flags & RevWalk.PARSED) != 0);
+			assertEquals(2, parsed.getGeneration());
+			assertNull(parsed.getRawBuffer());
+			assertEquals(0, graphRw.getCachedBytesCalls);
+			assertEquals(1, parsed.getParentCount());
+			assertTrue(parsed.getParent(0) instanceof CustomRevCommit);
+			assertSame(obj, graphRw.lookupOrNull(c2));
+			assertSame(obj, graphRw.parseAny(c2));
+			assertEquals(0, graphRw.getCachedBytesCalls);
+		}
+	}
+
+	@Test
+	public void testParseAnyNonCommitAndCommitNotInGraph() throws Exception {
+		commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		enableAndWriteCommitGraph();
+
+		// Commit created after commit-graph generation (not in commit-graph)
+		RevCommit c3 = commitFile("file3", "3", "master");
+
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		RevObject parsedC3 = rw.parseAny(c3);
+		assertTrue(parsedC3 instanceof RevCommit);
+		assertEquals(1, getCachedBytesCalls);
+		assertParsedCommit(c3, (RevCommit) parsedC3,
+				Constants.COMMIT_GENERATION_UNKNOWN, false);
+		assertSame(parsedC3, rw.lookupOrNull(c3));
+		assertSame(parsedC3, rw.parseAny(c3));
+		assertEquals(1, getCachedBytesCalls);
+
+		// Non-commit: RevBlob
+		RevBlob blob = blob("test blob content");
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		RevObject parsedBlob = rw.parseAny(blob);
+		assertTrue(parsedBlob instanceof RevBlob);
+		assertEquals(blob.getId(), parsedBlob.getId());
+		assertTrue((parsedBlob.flags & RevWalk.PARSED) != 0);
+		assertEquals(0, getCachedBytesCalls);
+		assertSame(parsedBlob, rw.lookupOrNull(blob));
+		assertSame(parsedBlob, rw.parseAny(blob));
+		assertEquals(0, getCachedBytesCalls);
+
+		// Non-commit: RevTree
+		RevTree tree = c2.getTree();
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		RevObject parsedTree = rw.parseAny(tree);
+		assertTrue(parsedTree instanceof RevTree);
+		assertEquals(tree.getId(), parsedTree.getId());
+		assertTrue((parsedTree.flags & RevWalk.PARSED) != 0);
+		assertEquals(0, getCachedBytesCalls);
+		assertSame(parsedTree, rw.lookupOrNull(tree));
+		assertSame(parsedTree, rw.parseAny(tree));
+		assertEquals(0, getCachedBytesCalls);
+
+		// Non-commit: RevTag
+		RevTag tag = tag("v1.0", c2);
+		reinitializeRevWalk();
+		rw.setRetainBody(false);
+		RevObject parsedTag = rw.parseAny(tag);
+		assertTrue(parsedTag instanceof RevTag);
+		assertEquals(tag.getId(), parsedTag.getId());
+		assertTrue((parsedTag.flags & RevWalk.PARSED) != 0);
+		assertEquals(1, getCachedBytesCalls);
+		assertSame(parsedTag, rw.lookupOrNull(tag));
+		assertSame(parsedTag, rw.parseAny(tag));
+		assertEquals(1, getCachedBytesCalls);
+	}
+
+	@Test
+	public void testParseAnyFailureDoesNotCacheUnparsedCommit()
+			throws Exception {
+		commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		enableAndWriteCommitGraph();
+
+		try (RevWalk failingRw = new RevWalk(db) {
+			@Override
+			byte[] getCachedBytes(RevObject obj, ObjectLoader ldr)
+					throws LargeObjectException {
+				throw new LargeObjectException(obj);
+			}
+		}) {
+			assertTrue(failingRw.isRetainBody());
+			assertThrows(LargeObjectException.class,
+					() -> failingRw.parseAny(c2));
+			assertNull(failingRw.lookupOrNull(c2));
+		}
 	}
 
 	@Test
@@ -1170,6 +1421,58 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 						true, compare),
 				travel(TreeFilter.ALL, RevFilter.ALL, RevSort.COMMIT_TIME_DESC,
 						false, compare));
+	}
+
+	private static class CustomRevCommit extends RevCommit {
+		CustomRevCommit(AnyObjectId id) {
+			super(id);
+		}
+
+		CustomRevCommit(AnyObjectId id, int graphPos) {
+			super(id, graphPos);
+		}
+	}
+
+	private static class CustomRevWalk extends RevWalk {
+		int getCachedBytesCalls;
+
+		CustomRevWalk(Repository repo) {
+			super(repo);
+		}
+
+		@Override
+		protected RevCommit createCommit(AnyObjectId id) {
+			return new CustomRevCommit(id);
+		}
+
+		@Override
+		byte[] getCachedBytes(RevObject obj, ObjectLoader ldr)
+				throws LargeObjectException, MissingObjectException,
+				IOException {
+			getCachedBytesCalls++;
+			return super.getCachedBytes(obj, ldr);
+		}
+	}
+
+	private static class CustomGraphRevWalk extends RevWalk {
+		int getCachedBytesCalls;
+
+		CustomGraphRevWalk(Repository repo) {
+			super(repo);
+		}
+
+		@Override
+		protected RevCommit createCommit(AnyObjectId id, int graphPos) {
+			return new CustomRevCommit(id, graphPos);
+		}
+
+		@Override
+		byte[] getCachedBytes(RevObject obj, ObjectLoader ldr)
+				throws LargeObjectException, MissingObjectException,
+				IOException {
+			getCachedBytesCalls++;
+			return super.getCachedBytes(obj, ldr);
+		}
 	}
 
 }
