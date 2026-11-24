@@ -21,6 +21,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 
+import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.transport.http.DelegatingSSLSocketFactory;
 import org.eclipse.jgit.util.HttpSupport;
@@ -32,6 +33,36 @@ import org.eclipse.jgit.util.HttpSupport;
  * @since 3.3
  */
 public class JDKHttpConnectionFactory implements HttpConnectionFactory2 {
+
+	@Nullable
+	private final SSLSocketFactory customSslSocketFactory;
+
+	/**
+	 * Creates a factory using the JDK defaults for verified HTTPS connections.
+	 */
+	public JDKHttpConnectionFactory() {
+		this(null);
+	}
+
+	/**
+	 * Creates a factory that applies {@code sslSocketFactory} to verified HTTPS
+	 * connections ({@code sslVerify == true}).
+	 * <p>
+	 * Connections with {@code sslVerify == false} continue to use an internal
+	 * trust-all {@link SSLContext} rather than {@code sslSocketFactory}. The
+	 * same {@code sslSocketFactory} instance is shared across all
+	 * {@link HttpConnectionFactory2.GitSession}s created by this factory and
+	 * must therefore be thread-safe.
+	 *
+	 * @param sslSocketFactory
+	 *            custom {@link SSLSocketFactory} for verified HTTPS
+	 *            connections, or {@code null} to use the JDK defaults
+	 * @since 8.0
+	 */
+	public JDKHttpConnectionFactory(
+			@Nullable SSLSocketFactory sslSocketFactory) {
+		this.customSslSocketFactory = sslSocketFactory;
+	}
 
 	@Override
 	public HttpConnection create(URL url) throws IOException {
@@ -46,14 +77,22 @@ public class JDKHttpConnectionFactory implements HttpConnectionFactory2 {
 
 	@Override
 	public GitSession newSession() {
-		return new JdkConnectionSession();
+		return new JdkConnectionSession(customSslSocketFactory);
 	}
 
 	private static class JdkConnectionSession implements GitSession {
 
+		@Nullable
+		private final SSLSocketFactory customSslSocketFactory;
+
 		private SSLContext securityContext;
 
 		private SSLSocketFactory socketFactory;
+
+		JdkConnectionSession(
+				@Nullable SSLSocketFactory customSslSocketFactory) {
+			this.customSslSocketFactory = customSslSocketFactory;
+		}
 
 		@Override
 		public JDKHttpConnection configure(HttpConnection connection,
@@ -66,8 +105,14 @@ public class JDKHttpConnectionFactory implements HttpConnectionFactory2 {
 			}
 			JDKHttpConnection conn = (JDKHttpConnection) connection;
 			String scheme = conn.getURL().getProtocol();
-			if (!"https".equals(scheme) || sslVerify) { //$NON-NLS-1$
-				// sslVerify == true: use the JDK defaults
+			if (!"https".equals(scheme)) { //$NON-NLS-1$
+				return conn;
+			}
+			if (sslVerify) {
+				if (customSslSocketFactory != null) {
+					((HttpsURLConnection) conn.wrappedUrlConnection)
+							.setSSLSocketFactory(customSslSocketFactory);
+				}
 				return conn;
 			}
 			if (securityContext == null) {
