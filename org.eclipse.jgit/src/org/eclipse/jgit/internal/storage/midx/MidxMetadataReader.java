@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.lib.ObjectFormat;
+import org.eclipse.jgit.lib.ObjectFormat.ObjectFormatException;
 import org.eclipse.jgit.util.Base64;
 import org.eclipse.jgit.util.IO;
 import org.eclipse.jgit.util.NB;
@@ -132,13 +134,13 @@ public class MidxMetadataReader {
 		// 1 => SHA-1
 		// 2 => SHA-256
 		// TODO: If the hash type does not match the repository's hash
-		// algorithm,
-		// the multi-pack-index file should be ignored with a warning
+		// algorithm, the multi-pack-index file should be ignored with a warning
 		// presented to the user.
-		int commitIdVersion = hdr[5];
-		if (commitIdVersion != 1) {
-			throw new MultiPackIndexFormatException(
-					JGitText.get().incorrectOBJECT_ID_LENGTH);
+		ObjectFormat objectFormat;
+		try {
+			objectFormat = ObjectFormat.fromObjectIdVersion(hdr[5]);
+		} catch (ObjectFormatException e) {
+			throw new MultiPackIndexFormatException(e.getMessage());
 		}
 
 		// Read the number of "chunkOffsets" (1 byte)
@@ -172,8 +174,8 @@ public class MidxMetadataReader {
 		// We should be at packNamesEnd
 		long endLastChunk = chunkIndex.getLastOffset();
 		IO.skipFully(fd, endLastChunk - packNamesEnd);
-		byte[] checksum = new byte[20];
-		IO.readFully(fd, checksum, 0, 20);
+		byte[] checksum = new byte[objectFormat.getByteLength()];
+		IO.readFully(fd, checksum, 0, objectFormat.getByteLength());
 
 		return new MidxMetadata(packNames, Base64.encodeBytes(checksum));
 	}
