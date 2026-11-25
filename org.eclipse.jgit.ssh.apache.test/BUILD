@@ -13,6 +13,7 @@ DEPS = [
     "//lib:bcprov",
     "//lib:bcutil",
     "//lib:junit",
+    "//lib:mockito",
     "//lib:slf4j-api",
     "//lib:sshd-osgi",
     "//lib:sshd-sftp",
