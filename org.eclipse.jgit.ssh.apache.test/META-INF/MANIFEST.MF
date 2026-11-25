@@ -8,9 +8,12 @@ Bundle-Vendor: %Bundle-Vendor
 Bundle-Localization: plugin
 Bundle-RequiredExecutionEnvironment: JavaSE-25
 Bundle-SCM: url=https://github.com/eclipse-jgit/jgit, connection=scm:git:https://eclipse.gerrithub.io/eclipse-jgit/jgit.git, developerConnection=scm:git:https://eclipse.gerrithub.io/a/eclipse-jgit/jgit.git
-Import-Package: org.apache.sshd.agent;version="[2.20.0,3.0.0)",
+Import-Package: net.bytebuddy.agent;version="[1.9.0,2.0.0)",
+ net.bytebuddy.dynamic.loading;version="[1.9.0,2.0.0)",
+ org.apache.sshd.agent;version="[2.20.0,3.0.0)",
  org.apache.sshd.certificate;version="[2.20.0,3.0.0)",
  org.apache.sshd.client.config.hosts;version="[2.20.0,3.0.0)",
+ org.apache.sshd.client.session;version="[2.20.0,3.0.0)",
  org.apache.sshd.common;version="[2.20.0,3.0.0)",
  org.apache.sshd.common.auth;version="[2.20.0,3.0.0)",
  org.apache.sshd.common.cipher;version="[2.20.0,3.0.0)",
@@ -48,4 +51,5 @@ Import-Package: org.apache.sshd.agent;version="[2.20.0,3.0.0)",
  org.junit.rules;version="[4.13.0,5.0.0)",
  org.junit.runner;version="[4.13,5.0.0)",
  org.junit.runners;version="[4.13.0,5.0.0)",
+ org.mockito;version="[5.4.0,6.0.0)",
  org.slf4j;version="[1.7.0,3.0.0)"
