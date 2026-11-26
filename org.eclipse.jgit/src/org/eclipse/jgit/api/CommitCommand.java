@@ -373,6 +373,10 @@ public class CommitCommand extends GitCommand<RevCommit> {
 			} else if (state == RepositoryState.REVERTING_RESOLVED) {
 				repo.writeMergeCommitMsg(null);
 				repo.writeRevertHead(null);
+			} else if (state == RepositoryState.SAFE) {
+				// As in native git, any successful commit concludes a squash
+				// merge, also one with an explicit message
+				repo.writeSquashCommitMsg(null);
 			}
 			break;
 		}
@@ -634,12 +638,10 @@ public class CommitCommand extends GitCommand<RevCommit> {
 		} else if (state == RepositoryState.SAFE && message == null) {
 			try {
 				message = repo.readSquashCommitMsg();
-				if (message != null)
-					repo.writeSquashCommitMsg(null /* delete */);
 			} catch (IOException e) {
 				throw new JGitInternalException(MessageFormat.format(
 						JGitText.get().exceptionOccurredDuringReadingOfGIT_DIR,
-						Constants.MERGE_MSG, e), e);
+						Constants.SQUASH_MSG, e), e);
 			}
 
 		}
