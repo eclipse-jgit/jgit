@@ -18,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.stream.LongStream;
 
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.dfs.DfsBlockCache.ReadableChannelSupplier;
@@ -95,6 +94,9 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 
 	/** Current position of the clock. */
 	private Ref clockHand;
+
+	/** Bytes reserved in this table and not yet credited back or evicted. */
+	private long clockLiveBytes;
 
 	private final DfsBlockCacheStats dfsBlockCacheStats;
 
@@ -360,8 +362,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 	private void reserveSpace(long reserve, DfsStreamKey key) {
 		clockLock.lock();
 		try {
-			long live = LongStream.of(dfsBlockCacheStats.getCurrentSize()).sum()
-					+ reserve;
+			long live = clockLiveBytes + reserve;
 			if (maxBytes < live) {
 				Ref prev = clockHand;
 				Ref hand = clockHand.next;
@@ -393,6 +394,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 				} while (maxBytes < live);
 				clockHand = prev;
 			}
+			clockLiveBytes = live;
 			dfsBlockCacheStats.addToLiveBytes(key, reserve);
 		} finally {
 			clockLock.unlock();
@@ -402,6 +404,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 	private void creditSpace(long credit, DfsStreamKey key) {
 		clockLock.lock();
 		try {
+			clockLiveBytes -= credit;
 			dfsBlockCacheStats.addToLiveBytes(key, -credit);
 		} finally {
 			clockLock.unlock();
@@ -413,6 +416,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 		clockLock.lock();
 		try {
 			if (credit != 0) {
+				clockLiveBytes -= credit;
 				dfsBlockCacheStats.addToLiveBytes(ref.key, -credit);
 			}
 			Ref ptr = clockHand;

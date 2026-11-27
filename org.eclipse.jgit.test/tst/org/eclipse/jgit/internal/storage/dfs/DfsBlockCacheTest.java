@@ -59,6 +59,10 @@ public class DfsBlockCacheTest {
 
 	private ExecutorService pool;
 
+	private static final int BLOCK_SIZE = 512;
+
+	private static final long BLOCK_LIMIT = 1 << 20;
+
 	private enum CacheType {
 		SINGLE_TABLE_CLOCK_BLOCK_CACHE, EXT_SPLIT_TABLE_CLOCK_BLOCK_CACHE
 	}
@@ -104,6 +108,35 @@ public class DfsBlockCacheTest {
 		}
 		assertEquals(0, LongStream.of(cache.getMissCount()).sum());
 		assertEquals(oldSize, LongStream.of(cache.getCurrentSize()).sum());
+	}
+
+	@SuppressWarnings("resource")
+	@Test
+	public void shortBlockLeavesRoomForItsUnusedBytes() throws Exception {
+		DfsRepositoryDescription repo = new DfsRepositoryDescription("test");
+		InMemoryRepository r1 = new InMemoryRepository(repo);
+		ObjectId id;
+		try (ObjectInserter ins = r1.newObjectInserter()) {
+			id = ins.insert(OBJ_BLOB, rng.nextBytes(424242));
+			ins.flush();
+		}
+
+		resetCache();
+		InMemoryRepository r2 = new InMemoryRepository(repo);
+		r2.getObjectDatabase().commitPack(
+				r1.getObjectDatabase().listPacks(), Collections.emptyList());
+		try (ObjectReader rdr = r2.newObjectReader()) {
+			rdr.open(id, OBJ_BLOB).getBytes();
+		}
+		// The last block of the pack is shorter than the block size.
+		long live = cacheType == CacheType.SINGLE_TABLE_CLOCK_BLOCK_CACHE
+				? LongStream.of(cache.getCurrentSize()).sum()
+				: cache.getCurrentSize()[PackExt.PACK.getPosition()];
+		assertTrue(live % BLOCK_SIZE != 0);
+
+		cache.put(DfsStreamKey.of(repo, "fill", PackExt.PACK), 0,
+				BLOCK_LIMIT - live, "fill");
+		assertEquals(0, LongStream.of(cache.getEvictions()).sum());
 	}
 
 	@SuppressWarnings("resource")
@@ -474,8 +507,8 @@ public class DfsBlockCacheTest {
 
 	private void resetCache(int concurrencyLevel) {
 		DfsBlockCacheConfig cacheConfig = new DfsBlockCacheConfig()
-				.setBlockSize(512).setConcurrencyLevel(concurrencyLevel)
-				.setBlockLimit(1 << 20);
+				.setBlockSize(BLOCK_SIZE).setConcurrencyLevel(concurrencyLevel)
+				.setBlockLimit(BLOCK_LIMIT);
 		switch (cacheType) {
 		case SINGLE_TABLE_CLOCK_BLOCK_CACHE:
 			// SINGLE_TABLE_CLOCK_BLOCK_CACHE doesn't modify the config.
@@ -484,8 +517,8 @@ public class DfsBlockCacheTest {
 			List<DfsBlockCachePackExtConfig> packExtCacheConfigs = new ArrayList<>();
 			for (PackExt packExt : PackExt.values()) {
 				DfsBlockCacheConfig extCacheConfig = new DfsBlockCacheConfig()
-						.setBlockSize(512).setConcurrencyLevel(concurrencyLevel)
-						.setBlockLimit(1 << 20)
+						.setBlockSize(BLOCK_SIZE).setConcurrencyLevel(concurrencyLevel)
+						.setBlockLimit(BLOCK_LIMIT)
 						.setPackExtCacheConfigurations(packExtCacheConfigs);
 				packExtCacheConfigs.add(new DfsBlockCachePackExtConfig(
 						EnumSet.of(packExt), extCacheConfig));
