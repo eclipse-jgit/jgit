@@ -143,6 +143,29 @@ public final class ClockRing<E extends ClockEntry<?>> {
 	}
 
 	/**
+	 * Remove all entries and clear their values, without passing them to the
+	 * listener.
+	 */
+	public void clear() {
+		lock.lock();
+		try {
+			ClockEntry<?> e = hand.next;
+			hand.next = null;
+			while (e != null) {
+				ClockEntry<?> n = e.next;
+				e.next = null;
+				e.value = null;
+				e = n;
+			}
+			sentinel.next = sentinel;
+			hand = sentinel;
+			liveBytes = 0;
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	/**
 	 * Get the bytes reserved and not evicted.
 	 *
 	 * @return the bytes reserved and not evicted
