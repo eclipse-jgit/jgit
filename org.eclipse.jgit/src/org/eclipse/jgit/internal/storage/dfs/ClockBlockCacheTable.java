@@ -87,6 +87,12 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 	/** Protects the clock and its related data. */
 	private final ReentrantLock clockLock;
 
+	/**
+	 * Empty entry the clock starts with, removed by the first sweep. It is not
+	 * a cached block and is not counted in the statistics.
+	 */
+	private final Ref clockSentinel;
+
 	/** Current position of the clock. */
 	private Ref clockHand;
 
@@ -130,10 +136,11 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 
 		clockLock = new ReentrantLock(/* fair= */ true);
 		String none = ""; //$NON-NLS-1$
-		clockHand = new Ref<>(
+		clockSentinel = new Ref<>(
 				DfsStreamKey.of(new DfsRepositoryDescription(none), none, null),
 				-1, 0, null);
-		clockHand.next = clockHand;
+		clockSentinel.next = clockSentinel;
+		clockHand = clockSentinel;
 
 		this.name = cfg.getName();
 		this.dfsBlockCacheStats = new DfsBlockCacheStats(this.name);
@@ -378,9 +385,11 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 					dead.next = null;
 					dead.value = null;
 					live -= dead.size;
-					dfsBlockCacheStats.addToLiveBytes(dead.key, -dead.size);
-					dfsBlockCacheStats.incrementEvict(dead.key);
-					reportIndexEvicted(dead);
+					if (dead != clockSentinel) {
+						dfsBlockCacheStats.addToLiveBytes(dead.key, -dead.size);
+						dfsBlockCacheStats.incrementEvict(dead.key);
+						reportIndexEvicted(dead);
+					}
 				} while (maxBytes < live);
 				clockHand = prev;
 			}
