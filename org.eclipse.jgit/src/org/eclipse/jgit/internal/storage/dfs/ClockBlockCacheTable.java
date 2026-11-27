@@ -18,9 +18,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.stream.LongStream;
 
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.internal.storage.cache.Clock;
 import org.eclipse.jgit.internal.storage.dfs.DfsBlockCache.ReadableChannelSupplier;
 import org.eclipse.jgit.internal.storage.dfs.DfsBlockCache.Ref;
 import org.eclipse.jgit.internal.storage.dfs.DfsBlockCache.RefLoader;
@@ -56,9 +56,6 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 	/** Number of entries in {@link #table}. */
 	private final int tableSize;
 
-	/** Maximum number of bytes the cache should hold. */
-	private final long maxBytes;
-
 	/**
 	 * Used to reserve space for blocks.
 	 * <p>
@@ -84,11 +81,8 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 	 */
 	private final ReentrantLock[][] refLocks;
 
-	/** Protects the clock and its related data. */
-	private final ReentrantLock clockLock;
-
-	/** Current position of the clock. */
-	private Ref clockHand;
+	/** Evicts the entries that were not used recently. */
+	private final Clock<Ref<?>> clock;
 
 	private final DfsBlockCacheStats dfsBlockCacheStats;
 
@@ -111,7 +105,6 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 					JGitText.get().tSizeMustBeGreaterOrEqual1);
 		}
 		int concurrencyLevel = cfg.getConcurrencyLevel();
-		this.maxBytes = cfg.getBlockLimit();
 		this.blockSize = cfg.getBlockSize();
 		int blockSizeShift = Integer.numberOfTrailingZeros(blockSize);
 		this.hash = new Hash(blockSizeShift);
@@ -128,12 +121,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 			}
 		}
 
-		clockLock = new ReentrantLock(/* fair= */ true);
-		String none = ""; //$NON-NLS-1$
-		clockHand = new Ref<>(
-				DfsStreamKey.of(new DfsRepositoryDescription(none), none, null),
-				-1, 0, null);
-		clockHand.next = clockHand;
+		clock = new Clock<>(cfg.getBlockLimit(), this::evicted);
 
 		this.name = cfg.getName();
 		this.dfsBlockCacheStats = new DfsBlockCacheStats(this.name);
@@ -264,7 +252,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 			ref = loader.load();
 			ref.markHotter();
 			// Reserve after loading to get the size of the object
-			reserveSpace(ref.size, key);
+			reserveSpace(ref.getSize(), key);
 			for (;;) {
 				HashEntry n = new HashEntry(HashEntry.clean(e2), ref);
 				if (table.compareAndSet(slot, e2, n)) {
@@ -349,70 +337,27 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 		return (hash.hash(key.hash, position) >>> 1) % tableSize;
 	}
 
-	@SuppressWarnings("unchecked")
 	private void reserveSpace(long reserve, DfsStreamKey key) {
-		clockLock.lock();
-		try {
-			long live = LongStream.of(dfsBlockCacheStats.getCurrentSize()).sum()
-					+ reserve;
-			if (maxBytes < live) {
-				Ref prev = clockHand;
-				Ref hand = clockHand.next;
-				do {
-					if (hand.isHot()) {
-						// Value was recently touched. Cache is still hot so
-						// give it another chance, but cool it down a bit.
-						hand.markColder();
-						prev = hand;
-						hand = hand.next;
-						continue;
-					} else if (prev == hand) {
-						break;
-					}
+		clock.reserve(reserve);
+		dfsBlockCacheStats.addToLiveBytes(key, reserve);
+	}
 
-					// No recent access since last scan, kill
-					// value and remove from clock.
-					Ref dead = hand;
-					hand = hand.next;
-					prev.next = hand;
-					dead.next = null;
-					dead.value = null;
-					live -= dead.size;
-					dfsBlockCacheStats.addToLiveBytes(dead.key, -dead.size);
-					dfsBlockCacheStats.incrementEvict(dead.key);
-					reportIndexEvicted(dead);
-				} while (maxBytes < live);
-				clockHand = prev;
-			}
-			dfsBlockCacheStats.addToLiveBytes(key, reserve);
-		} finally {
-			clockLock.unlock();
-		}
+	private void evicted(Ref<?> dead) {
+		dfsBlockCacheStats.addToLiveBytes(dead.key, -dead.getSize());
+		dfsBlockCacheStats.incrementEvict(dead.key);
+		reportIndexEvicted(dead);
 	}
 
 	private void creditSpace(long credit, DfsStreamKey key) {
-		clockLock.lock();
-		try {
-			dfsBlockCacheStats.addToLiveBytes(key, -credit);
-		} finally {
-			clockLock.unlock();
-		}
+		clock.credit(credit);
+		dfsBlockCacheStats.addToLiveBytes(key, -credit);
 	}
 
-	@SuppressWarnings("unchecked")
-	private void addToClock(Ref ref, long credit) {
-		clockLock.lock();
-		try {
-			if (credit != 0) {
-				dfsBlockCacheStats.addToLiveBytes(ref.key, -credit);
-			}
-			Ref ptr = clockHand;
-			ref.next = ptr.next;
-			ptr.next = ref;
-			clockHand = ref;
-		} finally {
-			clockLock.unlock();
+	private void addToClock(Ref<?> ref, long credit) {
+		if (credit != 0) {
+			creditSpace(credit, ref.key);
 		}
+		clock.add(ref);
 	}
 
 	private <T> T scan(HashEntry n, DfsStreamKey key, long position) {
@@ -452,7 +397,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 		long sinceLastEvictionNanos = prevEvictedTime == null ? 0L
 				: now - prevEvictedTime.longValue();
 		indexEventConsumer.acceptRequestedEvent(ref.key.packExtPos, cacheHit,
-				(now - start) / 1000L /* micros */, ref.size,
+				(now - start) / 1000L /* micros */, ref.getSize(),
 				Duration.ofNanos(sinceLastEvictionNanos));
 	}
 
@@ -468,8 +413,8 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 		long sinceLastEvictionNanos = prevEvictedTime == null ? 0L
 				: now - prevEvictedTime.longValue();
 		indexEvictionMap.put(evictKey, Long.valueOf(now));
-		indexEventConsumer.acceptEvictedEvent(dead.key.packExtPos, dead.size,
-				dead.getTotalHitCount(),
+		indexEventConsumer.acceptEvictedEvent(dead.key.packExtPos,
+				dead.getSize(), dead.getTotalHitCount(),
 				Duration.ofNanos(sinceLastEvictionNanos));
 	}
 
@@ -486,7 +431,7 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 		}
 
 		private static HashEntry clean(HashEntry top) {
-			while (top != null && top.ref.next == null) {
+			while (top != null && !top.ref.isInClock()) {
 				top = top.next;
 			}
 			if (top == null) {
