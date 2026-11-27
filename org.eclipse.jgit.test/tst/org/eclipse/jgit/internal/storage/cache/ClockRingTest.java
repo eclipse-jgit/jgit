@@ -81,6 +81,37 @@ public class ClockRingTest {
 		assertFalse(e.isHot());
 	}
 
+	@Test
+	public void clearRemovesAllEntries() {
+		ClockEntry<String> a = add("a", 512);
+		ClockEntry<String> b = add("b", 512);
+
+		clock.clear();
+
+		assertNull(a.get());
+		assertNull(b.get());
+		assertFalse(a.isInClock());
+		assertFalse(b.isInClock());
+		assertEquals(0, clock.getLiveBytes());
+		ClockEntry<String> c = add("c", 1024);
+		assertTrue(evicted.isEmpty());
+		assertEquals("c", c.get());
+	}
+
+	@Test
+	public void clearedEntryIsEvictedFirst() {
+		ClockEntry<String> a = add("a", 512);
+		add("b", 512);
+		a.get();
+
+		a.clear();
+
+		assertNull(a.get());
+		assertEquals(1024, clock.getLiveBytes());
+		add("c", 512);
+		assertEquals(List.of(a), evicted);
+	}
+
 	private ClockEntry<String> add(String value, long size) {
 		ClockEntry<String> e = new ClockEntry<>(size, value);
 		clock.reserve(size);

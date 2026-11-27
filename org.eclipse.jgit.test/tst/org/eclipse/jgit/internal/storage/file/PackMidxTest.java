@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.eclipse.jgit.internal.storage.pack.PackExt;
 import org.eclipse.jgit.internal.storage.pack.PackWriter;
 import org.eclipse.jgit.junit.LocalDiskRepositoryTestCase;
 import org.eclipse.jgit.junit.TestRepository;
@@ -112,6 +113,32 @@ public class PackMidxTest extends LocalDiskRepositoryTestCase {
 		assertNotSame(ridx, reloadedRidx);
 		assertEquals(offsetOfA, reloadedIdx.findOffset(objs.commitA));
 		assertEquals(objs.commitA, reloadedRidx.findObject(offsetOfA));
+	}
+
+	@Test
+	public void midx_droppedMidxIsReloaded() throws Exception {
+		TestRepoObjects objs = createThreePacks();
+		PackMidx midx = writeAndOpenMidxAllPacks();
+		String contentsOfB = midxGet(midx, objs.contentsOfB);
+		int offsetOfC = objs.midxOffsets().get(objs.commitC).intValue();
+		String commitC = midxLoad(midx, offsetOfC);
+		midx.close();
+		WindowCacheConfig cfg = new WindowCacheConfig();
+		cfg.setStreamFileThreshold(streamThreshold);
+		cfg.setPackedIndexGitLimit(1);
+		cfg.install();
+		try {
+			for (int round = 0; round < 3; round++) {
+				assertTrue(midx.hasObject(objs.commitA));
+				assertEquals(contentsOfB, midxGet(midx, objs.contentsOfB));
+				assertEquals(commitC, midxLoad(midx, offsetOfC));
+			}
+			assertTrue(PackIndexCache.getIndexes()
+					.getEvictions(PackExt.MULTI_PACK_INDEX) > 0);
+		} finally {
+			cfg.setPackedIndexGitLimit(0);
+			cfg.install();
+		}
 	}
 
 	@Test

@@ -67,6 +67,15 @@ public class ClockEntry<T> {
 	}
 
 	/**
+	 * Clear the value and mark the entry as not used, so that the next sweep
+	 * of the clock removes it. Its bytes stay accounted until then.
+	 */
+	public void clear() {
+		value = null;
+		hotCount = 0;
+	}
+
+	/**
 	 * Whether the entry is linked into a clock.
 	 *
 	 * @return {@code true} if the entry is linked into a clock
