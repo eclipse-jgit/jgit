@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "02825869_4292345a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexWriter.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 139,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:54:22Z",
+      "side": 1,
+      "message": "the checksum depends on which format is used and shouldn\u0027t be hardcoded to 20",
+      "range": {
+        "startLine": 139,
+        "startChar": 55,
+        "endLine": 139,
+        "endChar": 69
+      },
+      "revId": "9067af235939c942690dd3615028fedc02f6d2a7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
