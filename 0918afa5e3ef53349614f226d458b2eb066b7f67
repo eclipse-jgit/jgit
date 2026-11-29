@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "95d9cdc5_59a9d118",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/Config.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 1738,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T12:32:10Z",
+      "side": 1,
+      "message": "shouldn\u0027t we also check for NUL in values ? \n```suggestion\n\t\t\t\tcase 0: throw new ConfigInvalidException(JGitText.get().configValueContainsNullByte);\n\t\t\t\tdefault:\n```\n\notherwise \\\"x\\0y\\\" (backslash-NUL in a quoted value) hits the default:\nbreak path and throws badEscape (showing the unicode literal \\u0000) instead of configValueContainsNullByte)",
+      "revId": "0918afa5e3ef53349614f226d458b2eb066b7f67",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
