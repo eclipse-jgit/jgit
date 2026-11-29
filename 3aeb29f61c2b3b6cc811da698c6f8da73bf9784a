@@ -1,0 +1,50 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ba5ffb64_4692defb",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MidxMetadataReader.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 142,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T08:09:31Z",
+      "side": 1,
+      "message": "this message seems inaccurate\n```suggestion\n\t\t\tthrow new MultiPackIndexFormatException(\n\t\t\t\t\tJGitText.get().unknownObjectVersion);\n```\n\nObjectFormat#fromObjectIdVersion does this check already (and ensures versions \u003c 1 also throws) and throws an IllegalArgumentException if the version is out of the supported range, instead of implementing the same check twice we could catch the IllegalArgumentException here and wrap it into a `MultiPackIndexFormatException`",
+      "range": {
+        "startLine": 141,
+        "startChar": 0,
+        "endLine": 142,
+        "endChar": 47
+      },
+      "revId": "3aeb29f61c2b3b6cc811da698c6f8da73bf9784a",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d5c88de9_d62ee459",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MidxMetadataReader.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 146,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T08:09:31Z",
+      "side": 1,
+      "message": "```suggestion\n\t\tint objectIdVersion \u003d hdr[5];\n\t\ttry {\n\t\t\tObjectFormat objectFormat \u003d ObjectFormat\n\t\t\t\t\t.fromObjectIdVersion(objectIdVersion);\n\t\t} catch IllegalArgumentException e) {\n\t\t\tthrow new MultiPackIndexFormatException(e.getMessage(), e);\n\t\t}\n```",
+      "range": {
+        "startLine": 139,
+        "startChar": 0,
+        "endLine": 146,
+        "endChar": 42
+      },
+      "revId": "3aeb29f61c2b3b6cc811da698c6f8da73bf9784a",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
