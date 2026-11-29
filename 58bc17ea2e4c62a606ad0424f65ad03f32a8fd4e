@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "40a32dea_c7a3e06b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:11:10Z",
+      "side": 1,
+      "message": "is this a duplicate of https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1262096/ ?",
+      "revId": "58bc17ea2e4c62a606ad0424f65ad03f32a8fd4e",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b96860c4_9a2539ca",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:11:10Z",
+      "side": 1,
+      "message": "is this a duplicate of https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1262096 ?",
+      "revId": "58bc17ea2e4c62a606ad0424f65ad03f32a8fd4e",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
