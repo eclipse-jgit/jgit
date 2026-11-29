@@ -3,6 +3,29 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "e86b231b_97ab8bc6",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/lib/ObjectFormatTest.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:37:47Z",
+      "side": 1,
+      "message": "why is this commented out ?",
+      "range": {
+        "startLine": 25,
+        "startChar": 0,
+        "endLine": 26,
+        "endChar": 61
+      },
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "d1abf9d9_9ec3d55c",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 4
@@ -49,6 +72,40 @@
       "writtenOn": "2026-11-29T01:34:22Z",
       "side": 1,
       "message": "this now allocates on every call, there is already an implementation in `LongObjectId.ZEROID`",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "98e1e2d4_e44ba1e5",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 231,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:37:47Z",
+      "side": 1,
+      "message": "I think this should be case insensitive",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ce312663_0f87efe7",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 232,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-11-29T01:37:47Z",
+      "side": 1,
+      "message": "I think this should be case insensitive",
       "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
