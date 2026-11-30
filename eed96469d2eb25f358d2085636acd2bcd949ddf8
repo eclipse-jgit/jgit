@@ -41,6 +41,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "36f766ee_8eb9f7dc",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/transport/PushCertificateIdentTest.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 194,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-11-30T23:45:48Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "7eeada8f_bf981a21",
+      "range": {
+        "startLine": 194,
+        "startChar": 41,
+        "endLine": 194,
+        "endChar": 51
+      },
+      "revId": "eed96469d2eb25f358d2085636acd2bcd949ddf8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "047e5634_a0a04ccd",
@@ -54,6 +78,24 @@
       "writtenOn": "2024-12-24T11:00:58Z",
       "side": 1,
       "message": "```suggestion\n\t\tStringBuilder sb \u003d new StringBuilder(userId).append(\u0027 \u0027).append(when.getEpochSecond())\n```",
+      "revId": "eed96469d2eb25f358d2085636acd2bcd949ddf8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "593194de_c6f1f091",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/transport/PushCertificateIdent.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-11-30T23:45:48Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "047e5634_a0a04ccd",
       "revId": "eed96469d2eb25f358d2085636acd2bcd949ddf8",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }

@@ -63,6 +63,24 @@
       "message": "```suggestion\n\t@Deprecated(since \u003d \"7.2\")\n```",
       "revId": "195fac292c01f30e1df4ed23f4bb08242b51595c",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a0776258_d81b789d",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/transport/PushCertificateIdent.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 133,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-11-30T23:45:48Z",
+      "side": 1,
+      "message": "8.0",
+      "parentUuid": "e291d424_53d3ffbf",
+      "revId": "195fac292c01f30e1df4ed23f4bb08242b51595c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
