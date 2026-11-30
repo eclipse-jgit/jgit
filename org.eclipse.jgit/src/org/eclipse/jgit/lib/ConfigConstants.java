@@ -660,6 +660,13 @@ public final class ConfigConstants {
 	public static final String CONFIG_KEY_RENAMES = "renames";
 
 	/**
+	 * The "renameAlgorithm" key in the "diff" section
+	 *
+	 * @since 8.0
+	 */
+	public static final String CONFIG_KEY_RENAME_ALGORITHM = "renameAlgorithm";
+
+	/**
 	 * The "inCoreLimit" key in the "merge" section. It's a size limit (bytes) used to
 	 * control a file to be stored in {@code Heap} or {@code LocalFile} during the merge.
 	 * @since 4.9

@@ -114,7 +114,7 @@ public class RenameDetector {
 	private boolean skipContentRenamesForBinaryFiles = false;
 
 	/** Algorithm used to pair added and deleted files. */
-	private RenameAlgorithm renameAlgorithm = RenameAlgorithm.MATRIX;
+	private RenameAlgorithm renameAlgorithm;
 
 	/** Set if the number of adds or deletes was over the limit. */
 	private boolean overRenameLimit;
@@ -144,6 +144,11 @@ public class RenameDetector {
 	public RenameDetector(ObjectReader reader, DiffConfig cfg) {
 		objectReader = reader.newReader();
 		renameLimit = cfg.getRenameLimit();
+		renameAlgorithm = cfg.getRenameAlgorithm();
+		if (renameAlgorithm == RenameAlgorithm.BASENAME) {
+			// Same default as C Git.
+			renameScore = 50;
+		}
 		reset();
 	}
 
@@ -283,8 +288,10 @@ public class RenameDetector {
 	/**
 	 * Set the rename detection algorithm.
 	 * <p>
-	 * Defaults to {@link RenameAlgorithm#MATRIX}. The rename score and the
-	 * rename limit are not changed by this method.
+	 * Defaults to the value of {@code diff.renameAlgorithm}. The default
+	 * rename score and rename limit are chosen from that configured value,
+	 * {@link RenameAlgorithm#BASENAME} using the same defaults as C Git; they
+	 * are not changed by this method.
 	 *
 	 * @param algorithm
 	 *            algorithm used to pair added and deleted files.

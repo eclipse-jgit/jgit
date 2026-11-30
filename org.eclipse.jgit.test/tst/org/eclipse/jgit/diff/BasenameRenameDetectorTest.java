@@ -28,6 +28,8 @@ import java.util.List;
 import org.eclipse.jgit.attributes.Attribute;
 import org.eclipse.jgit.diff.DiffConfig.RenameAlgorithm;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
+import org.eclipse.jgit.lib.Config;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -47,6 +49,35 @@ public class BasenameRenameDetectorTest extends AbstractRenameDetectionTestCase 
 		rd.setRenameAlgorithm(RenameAlgorithm.BASENAME);
 		// Same default as C Git, to compare with "git diff -M".
 		rd.setRenameScore(50);
+	}
+
+	@Test
+	public void testConfig() throws Exception {
+		Config c = new Config();
+		DiffConfig cfg = c.get(DiffConfig.KEY);
+		assertEquals(RenameAlgorithm.MATRIX, cfg.getRenameAlgorithm());
+		assertEquals(400, cfg.getRenameLimit());
+		try (ObjectReader reader = db.newObjectReader()) {
+			assertEquals(60, new RenameDetector(reader, cfg).getRenameScore());
+		}
+
+		// Defaults are the same as C Git's.
+		c.setString(ConfigConstants.CONFIG_DIFF_SECTION, null,
+				ConfigConstants.CONFIG_KEY_RENAME_ALGORITHM, "basename");
+		cfg = c.get(DiffConfig.KEY);
+		assertEquals(RenameAlgorithm.BASENAME, cfg.getRenameAlgorithm());
+		assertEquals(1000, cfg.getRenameLimit());
+		try (ObjectReader reader = db.newObjectReader()) {
+			RenameDetector detector = new RenameDetector(reader, cfg);
+			assertEquals(RenameAlgorithm.BASENAME,
+					detector.getRenameAlgorithm());
+			assertEquals(50, detector.getRenameScore());
+			assertEquals(1000, detector.getRenameLimit());
+		}
+
+		c.setInt(ConfigConstants.CONFIG_DIFF_SECTION, null,
+				ConfigConstants.CONFIG_KEY_RENAMELIMIT, 7);
+		assertEquals(7, c.get(DiffConfig.KEY).getRenameLimit());
 	}
 
 	@Test

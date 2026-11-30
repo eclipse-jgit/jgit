@@ -38,8 +38,7 @@ public class DiffConfig {
 	}
 
 	/**
-	 * Algorithms {@link RenameDetector} can use to pair added and deleted
-	 * files.
+	 * Permissible values for {@code diff.renameAlgorithm}.
 	 *
 	 * @since 8.0
 	 */
@@ -66,13 +65,20 @@ public class DiffConfig {
 
 	private final int renameLimit;
 
+	private final RenameAlgorithm renameAlgorithm;
+
 	private DiffConfig(Config rc) {
 		noPrefix = rc.getBoolean(ConfigConstants.CONFIG_DIFF_SECTION,
 				ConfigConstants.CONFIG_KEY_NOPREFIX, false);
 		renameDetectionType = parseRenameDetectionType(rc.getString(
 				ConfigConstants.CONFIG_DIFF_SECTION, null, ConfigConstants.CONFIG_KEY_RENAMES));
+		renameAlgorithm = rc.getEnum(ConfigConstants.CONFIG_DIFF_SECTION, null,
+				ConfigConstants.CONFIG_KEY_RENAME_ALGORITHM,
+				RenameAlgorithm.MATRIX);
+		// BASENAME compares fewer files, and uses the same default as C Git.
 		renameLimit = rc.getInt(ConfigConstants.CONFIG_DIFF_SECTION,
-				ConfigConstants.CONFIG_KEY_RENAMELIMIT, 400);
+				ConfigConstants.CONFIG_KEY_RENAMELIMIT,
+				renameAlgorithm == RenameAlgorithm.BASENAME ? 1000 : 400);
 	}
 
 	/**
@@ -104,11 +110,24 @@ public class DiffConfig {
 
 	/**
 	 * Get the rename limit
+	 * <p>
+	 * Defaults to 400, or to 1000 like C Git when
+	 * {@link RenameAlgorithm#BASENAME} is configured.
 	 *
 	 * @return limit on number of paths to perform inexact rename detection
 	 */
 	public int getRenameLimit() {
 		return renameLimit;
+	}
+
+	/**
+	 * Get the rename detection algorithm
+	 *
+	 * @return algorithm used to pair added and deleted files
+	 * @since 8.0
+	 */
+	public RenameAlgorithm getRenameAlgorithm() {
+		return renameAlgorithm;
 	}
 
 	private static RenameDetectionType parseRenameDetectionType(
