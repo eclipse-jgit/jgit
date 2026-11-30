@@ -37,6 +37,7 @@ import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.ConnectivityChecker;
 import org.eclipse.jgit.transport.ReceiveCommand;
+import org.eclipse.jgit.transport.ReceiveCommand.Result;
 import org.eclipse.jgit.treewalk.TreeWalk;
 
 /**
@@ -165,7 +166,8 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 
 		// Gather new commits from the receive commands
 		for (ReceiveCommand cmd : commands) {
-			if (cmd.getType() != ReceiveCommand.Type.DELETE
+			if (cmd.getResult() == Result.NOT_ATTEMPTED
+					&& cmd.getType() != ReceiveCommand.Type.DELETE
 					&& !advertisedHaves.contains(cmd.getNewId())) {
 				rw.markStart(rw.parseCommit(cmd.getNewId()));
 			}
@@ -284,7 +286,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 						allRefCommits);
 				if (unreachable.isPresent()) {
 					throw new MissingObjectException(unreachable.get().getId(),
-							Constants.TYPE_COMMIT);
+							unreachable.get().getType());
 				}
 			}
 		} catch (UncheckedIOException e) {
