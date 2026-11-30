@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 import org.eclipse.jgit.api.errors.CanceledException;
 import org.eclipse.jgit.attributes.Attribute;
 import org.eclipse.jgit.diff.DiffAlgorithm.SupportedAlgorithm;
+import org.eclipse.jgit.diff.DiffConfig.RenameDetectionType;
 import org.eclipse.jgit.diff.DiffEntry.ChangeType;
 import org.eclipse.jgit.dircache.DirCacheIterator;
 import org.eclipse.jgit.errors.AmbiguousObjectException;
@@ -324,6 +325,9 @@ public class DiffFormatter implements AutoCloseable {
 	 * {@link #setRepository(Repository)}. Once enabled the detector can be
 	 * configured away from its defaults by obtaining the instance directly from
 	 * {@link #getRenameDetector()} and invoking configuration.
+	 * <p>
+	 * Copies are detected when {@code diff.renames} is set to {@code copies},
+	 * if the configured rename algorithm supports it.
 	 *
 	 * @param on
 	 *            if rename detection should be enabled.
@@ -332,6 +336,8 @@ public class DiffFormatter implements AutoCloseable {
 		if (on && renameDetector == null) {
 			assertHaveReader();
 			renameDetector = new RenameDetector(reader, diffCfg);
+			renameDetector.setDetectCopies(diffCfg
+					.getRenameDetectionType() == RenameDetectionType.COPY);
 		} else if (!on)
 			renameDetector = null;
 	}
@@ -545,7 +551,7 @@ public class DiffFormatter implements AutoCloseable {
 
 			if (renameDetector == null)
 				setDetectRenames(true);
-			files = updateFollowFilter(detectRenames(DiffEntry.scan(walk)));
+			files = updateFollowFilter(followRenames(DiffEntry.scan(walk)));
 
 		} else if (renameDetector != null)
 			files = detectRenames(files);
@@ -586,6 +592,19 @@ public class DiffFormatter implements AutoCloseable {
 			// (making DiffEntry.scan() and DiffFormatter.scan() and
 			// format() cancellable).
 			return Collections.emptyList();
+		}
+	}
+
+	private List<DiffEntry> followRenames(List<DiffEntry> files)
+			throws IOException {
+		// Like "git log --follow", only follow renames: a copy would
+		// continue with the history of a file that still exists.
+		boolean copies = renameDetector.isDetectCopies();
+		renameDetector.setDetectCopies(false);
+		try {
+			return detectRenames(files);
+		} finally {
+			renameDetector.setDetectCopies(copies);
 		}
 	}
 

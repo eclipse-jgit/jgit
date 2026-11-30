@@ -23,6 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.eclipse.jgit.attributes.Attribute;
@@ -34,6 +35,8 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.util.io.NullOutputStream;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -99,7 +102,8 @@ public class BasenameRenameDetectorTest extends AbstractRenameDetectionTestCase 
 	}
 
 	/**
-	 * Same scenario and expectations as {@code git diff --raw -M} of C Git.
+	 * Same scenario and expectations as {@code git diff --raw -M} and
+	 * {@code git diff --raw -C} of C Git.
 	 */
 	@Test
 	public void testMatchesCGit() throws Exception {
@@ -123,6 +127,20 @@ public class BasenameRenameDetectorTest extends AbstractRenameDetectionTestCase 
 		assertRename(delFoo, addFoo, 89, entries.get(1));
 		assertRename(delCrlf, addCrlf, 87, entries.get(2));
 		assertSame(addModCopy, entries.get(3));
+		assertSame(addSameCopy, entries.get(4));
+		assertRename(delScore, addScore, 80, entries.get(5));
+		assertSame(modMod, entries.get(6));
+
+		// git diff -C: no basename hint, and a source can be used twice
+		rd.reset();
+		rd.setDetectCopies(true);
+		rd.addAll(changes);
+		entries = rd.compute();
+		assertEquals(7, entries.size());
+		assertRename(delFoo, addBar, 94, entries.get(0));
+		assertCopy(delScore, addFoo, 89, entries.get(1));
+		assertRename(delCrlf, addCrlf, 87, entries.get(2));
+		assertCopy(modMod, addModCopy, 96, entries.get(3));
 		assertSame(addSameCopy, entries.get(4));
 		assertRename(delScore, addScore, 80, entries.get(5));
 		assertSame(modMod, entries.get(6));
@@ -244,7 +262,8 @@ public class BasenameRenameDetectorTest extends AbstractRenameDetectionTestCase 
 		try (ObjectReader reader = db.newObjectReader()) {
 			ContentSource cs = ContentSource.create(reader);
 			BasenameRenameDetector d = new BasenameRenameDetector(
-					new ContentSource.Pair(cs, cs), deleted, added);
+					new ContentSource.Pair(cs, cs), deleted,
+					Collections.emptyList(), added);
 			d.setIndexCacheBudget(budget);
 			d.compute(NullProgressMonitor.INSTANCE);
 
@@ -274,6 +293,37 @@ public class BasenameRenameDetectorTest extends AbstractRenameDetectionTestCase 
 		assertEquals(2, entries.size());
 		assertSame(a, entries.get(0));
 		assertSame(q, entries.get(1));
+	}
+
+	@Test
+	public void testDiffFormatterDetectsCopies() throws Exception {
+		Config cfg = db.getConfig();
+		cfg.setString(ConfigConstants.CONFIG_DIFF_SECTION, null,
+				ConfigConstants.CONFIG_KEY_RENAMES, "copies");
+		cfg.setString(ConfigConstants.CONFIG_DIFF_SECTION, null,
+				ConfigConstants.CONFIG_KEY_RENAME_ALGORITHM, "basename");
+
+		RevCommit c1 = testDb.commit().add("a.txt", lines("line %d", 30))
+				.create();
+		RevCommit c2 = testDb.commit().parent(c1)
+				.add("a.txt", lines("line %d", 31))
+				.add("b.txt", lines("line %d", 31)).create();
+
+		try (DiffFormatter df = new DiffFormatter(
+				NullOutputStream.INSTANCE)) {
+			df.setRepository(db);
+			assertTrue(df.getRenameDetector().isDetectCopies());
+
+			List<DiffEntry> entries = df.scan(c1.getTree(), c2.getTree());
+			assertEquals(2, entries.size());
+			assertEquals(DiffEntry.ChangeType.MODIFY,
+					entries.get(0).getChangeType());
+			assertEquals(DiffEntry.ChangeType.COPY,
+					entries.get(1).getChangeType());
+			assertEquals("a.txt", entries.get(1).getOldPath());
+			assertEquals("b.txt", entries.get(1).getNewPath());
+			assertEquals(96, entries.get(1).getScore());
+		}
 	}
 
 	private List<DiffEntry> cgitScenario() throws Exception {

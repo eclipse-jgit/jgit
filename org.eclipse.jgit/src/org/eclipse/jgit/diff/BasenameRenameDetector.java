@@ -41,22 +41,25 @@ import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ProgressMonitor;
 
 /**
- * Detects renames the way C Git's {@code diffcore-rename.c} does.
+ * Detects renames and copies the way C Git's {@code diffcore-rename.c} does.
  * <p>
  * Destinations are paired in three passes, each one only looking at the
  * destinations left over by the previous ones:
  * <ol>
- * <li>sources with identical content, preferring the same basename;</li>
- * <li>a source and a destination sharing a basename which is unique on both
- * sides, if they are similar enough;</li>
+ * <li>sources with identical content, preferring unused sources with the same
+ * basename;</li>
+ * <li>when only renames are wanted, a source and a destination sharing a
+ * basename which is unique on both sides, if they are similar enough;</li>
  * <li>every remaining destination is compared against every remaining source,
  * keeping only the best {@value #NUM_CANDIDATES_PER_DST} candidates per
  * destination, and candidates are then paired from the most to the least
  * similar.</li>
  * </ol>
  * <p>
- * Sources are deleted files, each of them is paired with at most one
- * destination.
+ * Sources are deleted files, and when copies are detected also modified
+ * files. A source paired with several destinations is reported as copied to
+ * all but the last destination in path order, which is reported as renamed.
+ * A modified file still exists and is therefore always reported as copied.
  * <p>
  * Content is binary if its {@code diff} attribute is unset (as with
  * {@code binary}), text if it is set, otherwise if it contains a NUL byte.
@@ -92,7 +95,10 @@ class BasenameRenameDetector {
 	/** All destinations, sorted by path. */
 	private final List<DiffEntry> dsts;
 
-	/** Number of times each source is used. */
+	/**
+	 * Number of times each source is used. A modified source starts at 1 as
+	 * the file itself survives, so it can only ever be copied.
+	 */
 	private final int[] srcUsed;
 
 	/** Index of the source paired with each destination, or -1. */
@@ -134,6 +140,8 @@ class BasenameRenameDetector {
 
 	private boolean skipBinaryFiles;
 
+	private boolean detectCopies;
+
 	private boolean useBasenames = true;
 
 	private boolean overRenameLimit;
@@ -147,16 +155,22 @@ class BasenameRenameDetector {
 	private List<DiffEntry> leftOverDsts;
 
 	BasenameRenameDetector(ContentSource.Pair reader, List<DiffEntry> deleted,
-			List<DiffEntry> added) {
+			List<DiffEntry> modified, List<DiffEntry> added) {
 		this.reader = reader;
 
-		srcs = new ArrayList<>(deleted);
+		srcs = new ArrayList<>(deleted.size() + modified.size());
+		srcs.addAll(deleted);
+		srcs.addAll(modified);
 		srcs.sort(SRC_ORDER);
 
 		dsts = new ArrayList<>(added);
 		dsts.sort(DST_ORDER);
 
 		srcUsed = new int[srcs.size()];
+		for (int s = 0; s < srcs.size(); s++) {
+			if (srcs.get(s).changeType != ChangeType.DELETE)
+				srcUsed[s] = 1;
+		}
 
 		dstSrc = new int[dsts.size()];
 		Arrays.fill(dstSrc, -1);
@@ -186,6 +200,10 @@ class BasenameRenameDetector {
 		skipBinaryFiles = value;
 	}
 
+	void setDetectCopies(boolean value) {
+		detectCopies = value;
+	}
+
 	void setUseBasenames(boolean value) {
 		useBasenames = value;
 	}
@@ -206,9 +224,9 @@ class BasenameRenameDetector {
 			int minScore = renameScore * MAX_SCORE / 100;
 
 			// Basenames are only used as a hint when looking for renames.
-			// Callers wanting broken pairs are willing to spend more
-			// cycles, and do not want names to imply similarity.
-			if (useBasenames)
+			// Callers wanting copies or broken pairs are willing to spend
+			// more cycles, and do not want names to imply similarity.
+			if (useBasenames && !detectCopies)
 				findBasenameRenames(minScore + (MAX_SCORE - minScore) / 2, pm);
 
 			findContentRenames(minScore, pm);
@@ -274,13 +292,17 @@ class BasenameRenameDetector {
 				DiffEntry src = srcs.get(s);
 				if (!RenameDetector.sameType(src.oldMode, dst.newMode))
 					continue;
+				if (srcUsed[s] > 0 && !detectCopies)
+					continue;
 
-				// Prefer the same basename.
-				int score = sameBasename(src.oldPath, dst.newPath) ? 1 : 0;
+				// Prefer sources not used yet, then the same basename.
+				int score = srcUsed[s] == 0 ? 1 : 0;
+				if (sameBasename(src.oldPath, dst.newPath))
+					score++;
 				if (score > bestScore) {
 					best = s;
 					bestScore = score;
-					if (score == 1)
+					if (score == 2)
 						break;
 				}
 
@@ -291,10 +313,12 @@ class BasenameRenameDetector {
 
 			if (best >= 0) {
 				record(d, best, MAX_SCORE);
-				// A used source can't be renamed again. Unlike C Git drop
-				// it, so that many identical files don't make this
-				// quadratic.
-				unlink(group, next, prev, best);
+				if (!detectCopies) {
+					// A used source can't be renamed again. Unlike C Git
+					// drop it, so that many identical files don't make
+					// this quadratic.
+					unlink(group, next, prev, best);
+				}
 			}
 		}
 		pm.endTask();
@@ -352,7 +376,7 @@ class BasenameRenameDetector {
 		int[] activeSrcs = new int[srcs.size()];
 		int srcCnt = 0;
 		for (int s = 0; s < srcs.size(); s++) {
-			if (srcUsed[s] == 0)
+			if (detectCopies || srcUsed[s] == 0)
 				activeSrcs[srcCnt++] = s;
 		}
 		int[] rows = new int[dsts.size()];
@@ -375,7 +399,7 @@ class BasenameRenameDetector {
 		// Indexes of sources paired by exact or basename matching are not
 		// needed anymore, give their room to the remaining sources.
 		for (int s = 0; s < srcs.size(); s++) {
-			if (srcUsed[s] > 0)
+			if (!detectCopies && srcUsed[s] > 0)
 				releaseSrc(s);
 		}
 		long[] matrixDstSizes = matrixDstSizes(rows, dstCnt);
@@ -440,19 +464,21 @@ class BasenameRenameDetector {
 		}
 		Arrays.sort(order, 0, n);
 
-		pairCandidates(order, n, rows, candSrc, candScore);
+		pairCandidates(order, n, rows, candSrc, candScore, false);
+		if (detectCopies)
+			pairCandidates(order, n, rows, candSrc, candScore, true);
 		pm.endTask();
 	}
 
 	private void pairCandidates(long[] order, int n, int[] rows, int[] candSrc,
-			int[] candScore) {
+			int[] candScore, boolean copies) {
 		for (int k = 0; k < n; k++) {
 			int i = (int) (order[k] & 0xffffffffL);
 			int d = rows[i / NUM_CANDIDATES_PER_DST];
 			int s = candSrc[i];
 			if (dstSrc[d] >= 0)
 				continue; // already paired, either exact or by content
-			if (srcUsed[s] > 0)
+			if (!copies && srcUsed[s] > 0)
 				continue;
 			record(d, s, candScore[i]);
 		}
@@ -719,6 +745,7 @@ class BasenameRenameDetector {
 	}
 
 	private void buildResult() {
+		int[] remaining = srcUsed.clone();
 		out = new ArrayList<>();
 		leftOverDsts = new ArrayList<>();
 		for (int d = 0; d < dsts.size(); d++) {
@@ -727,14 +754,17 @@ class BasenameRenameDetector {
 				leftOverDsts.add(dsts.get(d));
 				continue;
 			}
-			out.add(DiffEntry.pair(ChangeType.RENAME, srcs.get(s), dsts.get(d),
+			ChangeType type = --remaining[s] > 0 ? ChangeType.COPY
+					: ChangeType.RENAME;
+			out.add(DiffEntry.pair(type, srcs.get(s), dsts.get(d),
 					dstScore[d] * 100 / MAX_SCORE));
 		}
 
 		leftOverSrcs = new ArrayList<>();
 		for (int s = 0; s < srcs.size(); s++) {
-			if (srcUsed[s] == 0)
-				leftOverSrcs.add(srcs.get(s));
+			DiffEntry src = srcs.get(s);
+			if (src.changeType == ChangeType.DELETE && srcUsed[s] == 0)
+				leftOverSrcs.add(src);
 		}
 	}
 

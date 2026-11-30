@@ -116,6 +116,9 @@ public class RenameDetector {
 	/** Algorithm used to pair added and deleted files. */
 	private RenameAlgorithm renameAlgorithm;
 
+	/** Also use modified files as sources, reporting copies. */
+	private boolean detectCopies;
+
 	/** Set if the number of adds or deletes was over the limit. */
 	private boolean overRenameLimit;
 
@@ -302,6 +305,31 @@ public class RenameDetector {
 	}
 
 	/**
+	 * Whether copies are detected
+	 *
+	 * @return true if modified files are also used as sources of copies.
+	 * @since 8.0
+	 */
+	public boolean isDetectCopies() {
+		return detectCopies;
+	}
+
+	/**
+	 * Set whether modified files are also used as sources of copies.
+	 * <p>
+	 * Only honored by {@link RenameAlgorithm#BASENAME}. Off by default, so
+	 * that callers following the history of a path (such as blame or log
+	 * --follow) are not misled by copies.
+	 *
+	 * @param value
+	 *            true to report files copied from modified files.
+	 * @since 8.0
+	 */
+	public void setDetectCopies(boolean value) {
+		detectCopies = value;
+	}
+
+	/**
 	 * Check if the detector is over the rename limit.
 	 * <p>
 	 * This method can be invoked either before or after {@code getEntries} has
@@ -322,6 +350,8 @@ public class RenameDetector {
 		int limit = getRenameLimit();
 		if (renameAlgorithm == RenameAlgorithm.BASENAME) {
 			long srcCnt = deleted.size();
+			if (detectCopies)
+				srcCnt += getModified().size();
 			return limit > 0
 					&& srcCnt * added.size() > (long) limit * limit;
 		}
@@ -611,15 +641,20 @@ public class RenameDetector {
 
 	private void findBasenameRenames(ContentSource.Pair reader,
 			ProgressMonitor pm) throws IOException, CanceledException {
-		if (added.isEmpty() || deleted.isEmpty())
+		if (added.isEmpty())
+			return;
+		List<DiffEntry> modified = detectCopies ? getModified()
+				: Collections.emptyList();
+		if (deleted.isEmpty() && modified.isEmpty())
 			return;
 
 		BasenameRenameDetector d = new BasenameRenameDetector(reader, deleted,
-				added);
+				modified, added);
 		d.setRenameScore(getRenameScore());
 		d.setRenameLimit(getRenameLimit());
 		d.setBigFileThreshold(getBigFileThreshold());
 		d.setSkipBinaryFiles(getSkipContentRenamesForBinaryFiles());
+		d.setDetectCopies(detectCopies);
 		// Broken pairs must not be rejoined because of their names.
 		d.setUseBasenames(breakScore <= 0);
 		d.compute(pm);
@@ -628,6 +663,15 @@ public class RenameDetector {
 		deleted = d.getLeftOverSources();
 		added = d.getLeftOverDestinations();
 		entries.addAll(d.getMatches());
+	}
+
+	private List<DiffEntry> getModified() {
+		List<DiffEntry> modified = new ArrayList<>();
+		for (DiffEntry e : entries) {
+			if (e.changeType == ChangeType.MODIFY)
+				modified.add(e);
+		}
+		return modified;
 	}
 
 	private void findContentRenames(ContentSource.Pair reader,

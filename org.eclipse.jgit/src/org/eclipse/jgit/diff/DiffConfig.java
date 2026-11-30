@@ -53,8 +53,9 @@ public class DiffConfig {
 		 * Pair files with identical content first, then files sharing a
 		 * unique basename, and only score the remaining files keeping the
 		 * best few candidates for each destination. This is the strategy
-		 * used by C Git; it scales better on large changes, but may produce
-		 * different pairings than {@link #MATRIX}.
+		 * used by C Git; it scales better on large changes, supports copy
+		 * detection, but may produce different pairings than
+		 * {@link #MATRIX}.
 		 */
 		BASENAME
 	}

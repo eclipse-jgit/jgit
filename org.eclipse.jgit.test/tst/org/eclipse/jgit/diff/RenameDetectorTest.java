@@ -215,6 +215,37 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 	}
 
 	@Test
+	public void testExactCopy_OneDeleteManyAdds() throws Exception {
+		ObjectId foo = blob("foo");
+
+		DiffEntry a = DiffEntry.add("src/com/foo/a.java", foo);
+		DiffEntry b = DiffEntry.add("src/com/foo/b.java", foo);
+		DiffEntry c = DiffEntry.add("c.txt", foo);
+
+		DiffEntry d = DiffEntry.delete("d.txt", foo);
+
+		rd.setDetectCopies(true);
+		rd.add(a);
+		rd.add(b);
+		rd.add(c);
+		rd.add(d);
+
+		List<DiffEntry> entries = rd.compute();
+		assertEquals(3, entries.size());
+		if (isMatrix()) {
+			// Copy detection is not supported, same as without it.
+			assertRename(d, c, 100, entries.get(0));
+			assertCopy(d, a, 100, entries.get(1));
+			assertCopy(d, b, 100, entries.get(2));
+		} else {
+			// Like "git diff -C" the last destination is the rename.
+			assertCopy(d, c, 100, entries.get(0));
+			assertCopy(d, a, 100, entries.get(1));
+			assertRename(d, b, 100, entries.get(2));
+		}
+	}
+
+	@Test
 	public void testExactRename_UnstagedFile() throws Exception {
 		ObjectId aId = blob("foo");
 		DiffEntry a = DiffEntry.delete(PATH_A, aId);
