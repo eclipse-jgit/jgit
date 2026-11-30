@@ -22,6 +22,30 @@
       },
       "revId": "45fb72392f9f51b76a5f8bbf09ab9d8d637a6521",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c057fbc6_6abdcdb0",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/SequencerState.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 205,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-11-30T08:45:22Z",
+      "side": 1,
+      "message": "It makes sense, no need to risk an unnecessary clash.",
+      "parentUuid": "ec3af130_1ad07195",
+      "range": {
+        "startLine": 205,
+        "startChar": 13,
+        "endLine": 205,
+        "endChar": 55
+      },
+      "revId": "45fb72392f9f51b76a5f8bbf09ab9d8d637a6521",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
