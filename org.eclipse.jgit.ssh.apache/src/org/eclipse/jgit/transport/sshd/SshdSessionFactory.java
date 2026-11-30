@@ -252,6 +252,7 @@ public class SshdSessionFactory extends SshSessionFactory implements Closeable {
 					// Ignore
 					}
 				}
+				addSessionListeners(client);
 				// Other things?
 				return client;
 			});
@@ -279,6 +280,15 @@ public class SshdSessionFactory extends SshSessionFactory implements Closeable {
 			KeyCache cache = getKeyCache();
 			if (cache != null) {
 				cache.close();
+			}
+		}
+	}
+
+	private void addSessionListeners(SshClient client) {
+		for (SshdSessionListener listener : getSessionListeners()) {
+			if (listener != null) {
+				client.addSessionListener(
+						new SshdSessionListenerAdapter(listener));
 			}
 		}
 	}
@@ -639,6 +649,18 @@ public class SshdSessionFactory extends SshSessionFactory implements Closeable {
 	 */
 	protected String getDefaultPreferredAuthentications() {
 		return null;
+	}
+
+	/**
+	 * Returns listeners to be notified of lifecycle, negotiation, disconnect,
+	 * and failure events for SSH sessions created by this factory.
+	 *
+	 * @return a non-null list of {@link SshdSessionListener} instances
+	 * @since 8.1
+	 */
+	@NonNull
+	protected List<SshdSessionListener> getSessionListeners() {
+		return Collections.emptyList();
 	}
 
 	/**
