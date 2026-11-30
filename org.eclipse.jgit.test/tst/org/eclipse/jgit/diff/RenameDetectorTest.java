@@ -19,13 +19,27 @@ import static org.junit.Assert.fail;
 import java.util.Arrays;
 import java.util.List;
 
+import org.eclipse.jgit.diff.DiffConfig.RenameAlgorithm;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameter;
+import org.junit.runners.Parameterized.Parameters;
 
+@RunWith(Parameterized.class)
 public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
+
+	@Parameters(name = "diff.renameAlgorithm={0}")
+	public static RenameAlgorithm[] parameters() {
+		return RenameAlgorithm.values();
+	}
+
+	@Parameter(0)
+	public RenameAlgorithm algorithm;
 
 	private RenameDetector rd;
 
@@ -34,6 +48,11 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 	public void setUp() throws Exception {
 		super.setUp();
 		rd = new RenameDetector(db);
+		rd.setRenameAlgorithm(algorithm);
+	}
+
+	private boolean isMatrix() {
+		return algorithm == RenameAlgorithm.MATRIX;
 	}
 
 	@Test
@@ -159,7 +178,12 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 		assertEquals(3, entries.size());
 		assertRename(d, c, 100, entries.get(0));
 		assertRename(b, a, 100, entries.get(1));
-		assertCopy(d, e, 100, entries.get(2));
+		if (isMatrix()) {
+			assertCopy(d, e, 100, entries.get(2));
+		} else {
+			// A deleted file is renamed once, like "git diff -M".
+			assertSame(e, entries.get(2));
+		}
 	}
 
 	@Test
@@ -180,8 +204,14 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 		List<DiffEntry> entries = rd.compute();
 		assertEquals(3, entries.size());
 		assertRename(d, c, 100, entries.get(0));
-		assertCopy(d, a, 100, entries.get(1));
-		assertCopy(d, b, 100, entries.get(2));
+		if (isMatrix()) {
+			assertCopy(d, a, 100, entries.get(1));
+			assertCopy(d, b, 100, entries.get(2));
+		} else {
+			// A deleted file is renamed once, like "git diff -M".
+			assertSame(a, entries.get(1));
+			assertSame(b, entries.get(2));
+		}
 	}
 
 	@Test
@@ -266,7 +296,8 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 
 		List<DiffEntry> entries = rd.compute();
 		assertEquals(1, entries.size());
-		assertRename(b, a, 74, entries.get(0));
+		// MATRIX also weighs in the similarity of the paths.
+		assertRename(b, a, isMatrix() ? 74 : 75, entries.get(0));
 	}
 
 	@Test
@@ -282,7 +313,8 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 
 		List<DiffEntry> entries = rd.compute();
 		assertEquals(1, entries.size());
-		assertRename(b, a, 74, entries.get(0));
+		// MATRIX also weighs in the similarity of the paths.
+		assertRename(b, a, isMatrix() ? 74 : 75, entries.get(0));
 	}
 
 	@Test
@@ -598,7 +630,12 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 
 		List<DiffEntry> entries = rd.compute();
 		assertEquals(1, entries.size());
-		assertRename(b, a, 50, entries.get(0));
+		if (isMatrix()) {
+			assertRename(b, a, 50, entries.get(0));
+		} else {
+			// Same score as "git diff -M".
+			assertRename(b, a, 91, entries.get(0));
+		}
 	}
 
 	@Test
@@ -682,5 +719,6 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 		assertSame(b, entries.get(1));
 		assertSame(c, entries.get(2));
 		assertSame(d, entries.get(3));
+		assertEquals(2, rd.getNeededRenameLimit());
 	}
 }

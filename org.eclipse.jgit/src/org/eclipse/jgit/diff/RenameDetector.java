@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 
 import org.eclipse.jgit.api.errors.CanceledException;
+import org.eclipse.jgit.diff.DiffConfig.RenameAlgorithm;
 import org.eclipse.jgit.diff.DiffEntry.ChangeType;
 import org.eclipse.jgit.diff.SimilarityIndex.TableFullException;
 import org.eclipse.jgit.internal.JGitText;
@@ -112,8 +113,14 @@ public class RenameDetector {
 	 */
 	private boolean skipContentRenamesForBinaryFiles = false;
 
+	/** Algorithm used to pair added and deleted files. */
+	private RenameAlgorithm renameAlgorithm = RenameAlgorithm.MATRIX;
+
 	/** Set if the number of adds or deletes was over the limit. */
 	private boolean overRenameLimit;
+
+	/** Rename limit which would have avoided going over the limit. */
+	private int neededRenameLimit;
 
 	/**
 	 * Create a new rename detector for the given repository
@@ -264,10 +271,39 @@ public class RenameDetector {
 	}
 
 	/**
+	 * Get the rename detection algorithm
+	 *
+	 * @return algorithm used to pair added and deleted files.
+	 * @since 8.0
+	 */
+	public RenameAlgorithm getRenameAlgorithm() {
+		return renameAlgorithm;
+	}
+
+	/**
+	 * Set the rename detection algorithm.
+	 * <p>
+	 * Defaults to {@link RenameAlgorithm#MATRIX}. The rename score and the
+	 * rename limit are not changed by this method.
+	 *
+	 * @param algorithm
+	 *            algorithm used to pair added and deleted files.
+	 * @since 8.0
+	 */
+	public void setRenameAlgorithm(RenameAlgorithm algorithm) {
+		renameAlgorithm = algorithm;
+	}
+
+	/**
 	 * Check if the detector is over the rename limit.
 	 * <p>
 	 * This method can be invoked either before or after {@code getEntries} has
 	 * been used to perform rename detection.
+	 * <p>
+	 * With {@link RenameAlgorithm#BASENAME} the limit applies to the product
+	 * of the number of sources and destinations left after exact and basename
+	 * matching. Before detection only an upper bound is known, so this method
+	 * may return true even though detection would end up within the limit.
 	 *
 	 * @return true if the detector has more file additions or removals than the
 	 *         rename limit is currently set to. In such configurations the
@@ -276,8 +312,29 @@ public class RenameDetector {
 	public boolean isOverRenameLimit() {
 		if (done)
 			return overRenameLimit;
+		int limit = getRenameLimit();
+		if (renameAlgorithm == RenameAlgorithm.BASENAME) {
+			long srcCnt = deleted.size();
+			return limit > 0
+					&& srcCnt * added.size() > (long) limit * limit;
+		}
 		int cnt = Math.max(added.size(), deleted.size());
-		return getRenameLimit() != 0 && getRenameLimit() < cnt;
+		return limit != 0 && limit < cnt;
+	}
+
+	/**
+	 * Get the rename limit needed to detect inexact renames.
+	 * <p>
+	 * Like C Git's advice to raise {@code diff.renameLimit}, this tells how
+	 * large the limit would have had to be for the last detection.
+	 *
+	 * @return the rename limit which would have avoided skipping inexact
+	 *         rename detection, or 0 if it wasn't skipped because of the
+	 *         number of files.
+	 * @since 8.0
+	 */
+	public int getNeededRenameLimit() {
+		return neededRenameLimit;
 	}
 
 	/**
@@ -421,11 +478,15 @@ public class RenameDetector {
 			if (0 < breakScore)
 				breakModifies(reader, pm);
 
-			if (!added.isEmpty() && !deleted.isEmpty())
-				findExactRenames(pm);
+			if (renameAlgorithm == RenameAlgorithm.BASENAME) {
+				findBasenameRenames(reader, pm);
+			} else {
+				if (!added.isEmpty() && !deleted.isEmpty())
+					findExactRenames(pm);
 
-			if (!added.isEmpty() && !deleted.isEmpty())
-				findContentRenames(reader, pm);
+				if (!added.isEmpty() && !deleted.isEmpty())
+					findContentRenames(reader, pm);
+			}
 
 			if (0 < breakScore && !added.isEmpty() && !deleted.isEmpty())
 				rejoinModifies(pm);
@@ -448,6 +509,7 @@ public class RenameDetector {
 		entries = new ArrayList<>();
 		deleted = new ArrayList<>();
 		added = new ArrayList<>();
+		neededRenameLimit = 0;
 		done = false;
 		overRenameLimit = false;
 	}
@@ -540,6 +602,27 @@ public class RenameDetector {
 		}
 	}
 
+	private void findBasenameRenames(ContentSource.Pair reader,
+			ProgressMonitor pm) throws IOException, CanceledException {
+		if (added.isEmpty() || deleted.isEmpty())
+			return;
+
+		BasenameRenameDetector d = new BasenameRenameDetector(reader, deleted,
+				added);
+		d.setRenameScore(getRenameScore());
+		d.setRenameLimit(getRenameLimit());
+		d.setBigFileThreshold(getBigFileThreshold());
+		d.setSkipBinaryFiles(getSkipContentRenamesForBinaryFiles());
+		// Broken pairs must not be rejoined because of their names.
+		d.setUseBasenames(breakScore <= 0);
+		d.compute(pm);
+		overRenameLimit |= d.isOverRenameLimit();
+		neededRenameLimit = d.getNeededRenameLimit();
+		deleted = d.getLeftOverSources();
+		added = d.getLeftOverDestinations();
+		entries.addAll(d.getMatches());
+	}
+
 	private void findContentRenames(ContentSource.Pair reader,
 			ProgressMonitor pm)
 			throws IOException, CanceledException {
@@ -558,6 +641,8 @@ public class RenameDetector {
 			entries.addAll(d.getMatches());
 		} else {
 			overRenameLimit = true;
+			if (getRenameLimit() > 0)
+				neededRenameLimit = cnt;
 		}
 	}
 

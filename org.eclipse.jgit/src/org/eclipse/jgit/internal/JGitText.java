@@ -724,6 +724,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String renameFileFailedNullFiles;
 	/***/ public String renamesAlreadyFound;
 	/***/ public String renamesBreakingModifies;
+	/***/ public String renamesFindingByBasename;
 	/***/ public String renamesFindingByContent;
 	/***/ public String renamesFindingExact;
 	/***/ public String renamesRejoiningModifies;

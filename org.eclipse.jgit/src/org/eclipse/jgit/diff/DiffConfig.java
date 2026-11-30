@@ -37,6 +37,29 @@ public class DiffConfig {
 		COPY
 	}
 
+	/**
+	 * Algorithms {@link RenameDetector} can use to pair added and deleted
+	 * files.
+	 *
+	 * @since 8.0
+	 */
+	public enum RenameAlgorithm {
+		/**
+		 * Score every remaining source against every remaining destination
+		 * and keep the complete similarity matrix. This is the default.
+		 */
+		MATRIX,
+
+		/**
+		 * Pair files with identical content first, then files sharing a
+		 * unique basename, and only score the remaining files keeping the
+		 * best few candidates for each destination. This is the strategy
+		 * used by C Git; it scales better on large changes, but may produce
+		 * different pairings than {@link #MATRIX}.
+		 */
+		BASENAME
+	}
+
 	private final boolean noPrefix;
 
 	private final RenameDetectionType renameDetectionType;
