@@ -22,6 +22,30 @@
       },
       "revId": "4e78254665a999f7e9deccb4b2bc7b15400bf79e",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "fd0b5119_424983e9",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/PersonIdent.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 138,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-11-30T17:57:33Z",
+      "side": 1,
+      "message": "Thanks! Moved CR stripping for identities into ReflogWriter.encode() so PersonIdent.appendSanitized() only adds NUL stripping and stays in line with strbuf_addstr_without_crud() for CommitBuilder/TagBuilder",
+      "parentUuid": "ef4b4c64_ca80330c",
+      "range": {
+        "startLine": 137,
+        "startChar": 0,
+        "endLine": 138,
+        "endChar": 14
+      },
+      "revId": "4e78254665a999f7e9deccb4b2bc7b15400bf79e",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
