@@ -27,10 +27,12 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.internal.storage.dfs.DfsGarbageCollector;
 import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
 import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.junit.TestRepository;
 import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdSubclassMap;
@@ -313,6 +315,40 @@ public class TreeWalkConnectivityCheckerTest {
 		info.setCheckObjects(true);
 
 		runCheckAndExpectMissingObject(missingBase.getId(), 2);
+	}
+
+	@Test
+	public void testThinPackFailureUnreachableBlobBaseReportsBlobType()
+			throws Exception {
+		RevCommit base = tr.commit().create();
+		tr.branch("refs/heads/master").update(base);
+		haves.add(base.getId());
+
+		// Pack with bitmaps so checkThinPackBases uses
+		// BitmappedObjectReachabilityChecker.
+		new DfsGarbageCollector(tr.getRepository()).pack(null);
+
+		RevBlob unreachableBase = tr.blob("unreachable base");
+		RevCommit newCommit = tr.commit().parent(base).create();
+
+		setupSingleReceiveCommand(base.getId(), newCommit.getId());
+		mockNewPackObjects(newCommit, newCommit.getTree());
+
+		ObjectIdSubclassMap<ObjectId> baseObjectIds = new ObjectIdSubclassMap<>();
+		baseObjectIds.add(unreachableBase);
+		when(parser.getBaseObjectIds()).thenReturn(baseObjectIds);
+		info.setCheckObjects(true);
+
+		try (RevWalk rw = new RevWalk(tr.getRepository())) {
+			info.setWalk(rw);
+			checker.checkConnectivity(info, haves, pm);
+			fail("Expected MissingObjectException");
+		} catch (MissingObjectException e) {
+			assertEquals(unreachableBase.getId(), e.getObjectId());
+			assertEquals(new MissingObjectException(unreachableBase.getId(),
+					Constants.OBJ_BLOB).getMessage(), e.getMessage());
+			assertEquals(2, pm.getObjectsCheckedCount());
+		}
 	}
 
 	@Test
@@ -1074,6 +1110,27 @@ public class TreeWalkConnectivityCheckerTest {
 				"TreeWalkConnectivityChecker should produce fewer JFR allocation events. Expected "
 						+ scJfrCount + " < " + fcJfrCount,
 				scJfrCount < fcJfrCount);
+	}
+
+	@Test
+	public void testRejectedCommandIgnored() throws Exception {
+		RevCommit base = tr.commit().create();
+		haves.add(base.getId());
+
+		RevCommit newCommit = tr.commit().parent(base).create();
+		ObjectId missingId = ObjectId
+				.fromString("0123456789abcdef0123456789abcdef01234567");
+
+		ReceiveCommand cmd1 = new ReceiveCommand(base, newCommit,
+				"refs/heads/branch1");
+		ReceiveCommand cmd2 = new ReceiveCommand(ObjectId.zeroId(), missingId,
+				"refs/heads/branch2");
+		cmd2.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON);
+
+		info.setCommands(Arrays.asList(cmd1, cmd2));
+		mockNewPackObjects(newCommit, newCommit.getTree());
+
+		runCheckAndAssertCount(4);
 	}
 
 	private void setupSingleReceiveCommand(ObjectId oldId, ObjectId newId) {

@@ -37,6 +37,7 @@ import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.ConnectivityChecker;
 import org.eclipse.jgit.transport.ReceiveCommand;
+import org.eclipse.jgit.transport.ReceiveCommand.Result;
 import org.eclipse.jgit.treewalk.TreeWalk;
 
 /**
@@ -165,7 +166,8 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 
 		// Gather new commits from the receive commands
 		for (ReceiveCommand cmd : commands) {
-			if (cmd.getType() != ReceiveCommand.Type.DELETE
+			if (cmd.getResult() == Result.NOT_ATTEMPTED
+					&& cmd.getType() != ReceiveCommand.Type.DELETE
 					&& !advertisedHaves.contains(cmd.getNewId())) {
 				rw.markStart(rw.parseCommit(cmd.getNewId()));
 			}
@@ -216,7 +218,8 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 			ReachabilityChecker checker = rw.getObjectReader()
 					.createReachabilityChecker(rw);
 			Stream<RevCommit> starterCommits = advertisedHaves.stream()
-					.map(id -> parseCommitOrNull(rw, id)).filter(Objects::nonNull);
+					.map(id -> parseCommitOrNull(rw, id))
+					.filter(Objects::nonNull);
 
 			Optional<RevCommit> unreachable = checker.areAllReachable(
 					nonAdvertisedParentCommitsOutsidePack, starterCommits);
@@ -284,7 +287,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 						allRefCommits);
 				if (unreachable.isPresent()) {
 					throw new MissingObjectException(unreachable.get().getId(),
-							Constants.TYPE_COMMIT);
+							unreachable.get().getType());
 				}
 			}
 		} catch (UncheckedIOException e) {
@@ -409,9 +412,9 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 * UncheckedIOException on other I/O failures. For use with streams.
 	 *
 	 * @param rw
-	 *          the RevWalk to use
+	 *            the RevWalk to use
 	 * @param id
-	 *          the object ID
+	 *            the object ID
 	 * @return the parsed commit, or null
 	 */
 	private static RevCommit parseCommitOrNull(RevWalk rw, ObjectId id) {
