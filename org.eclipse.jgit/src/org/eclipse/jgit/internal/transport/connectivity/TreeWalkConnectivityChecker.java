@@ -23,10 +23,12 @@ import java.util.stream.StreamSupport;
 
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdSubclassMap;
+import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.ObjectReachabilityChecker;
@@ -106,6 +108,17 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 					"PackParser.setNeedNewObjectIds(true) must be set"); //$NON-NLS-1$
 		}
 
+		pm.beginTask(JGitText.get().countingObjects, ProgressMonitor.UNKNOWN);
+		try {
+			check(connectivityCheckInfo, haves, pm);
+		} finally {
+			pm.endTask();
+		}
+	}
+
+	private void check(ConnectivityCheckInfo connectivityCheckInfo,
+			Set<ObjectId> haves, ProgressMonitor pm) throws IOException {
+
 		Repository repo = connectivityCheckInfo.getRepository();
 		RevWalk rw = connectivityCheckInfo.getWalk();
 		this.objectsInPack = connectivityCheckInfo.getParser()
@@ -113,7 +126,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 		this.advertisedHaves = haves;
 
 		Set<RevCommit> nonAdvertisedParentCommitsOutsidePack = new HashSet<>();
-		List<RevCommit> newCommitsToVerify = extractCommitsToVerify(rw, repo,
+		List<RevCommit> newCommitsToVerify = extractCommitsToVerify(rw,
 				connectivityCheckInfo.getCommands(),
 				nonAdvertisedParentCommitsOutsidePack, pm);
 
@@ -134,7 +147,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 
 		checkThinPackBases(rw, connectivityCheckInfo);
 
-		verifyTreeConnectivity(rw, repo, newCommitsToVerify,
+		verifyTreeConnectivity(rw, newCommitsToVerify,
 				connectivityCheckInfo.isCheckObjects(), pm);
 	}
 
@@ -144,8 +157,6 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 *
 	 * @param rw
 	 *            the RevWalk to use
-	 * @param repo
-	 *            the repository
 	 * @param commands
 	 *            the receive commands
 	 * @param nonAdvertisedParentCommitsOutsidePack
@@ -157,7 +168,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 * @throws IOException
 	 *             if an I/O error occurs
 	 */
-	private List<RevCommit> extractCommitsToVerify(RevWalk rw, Repository repo,
+	private List<RevCommit> extractCommitsToVerify(RevWalk rw,
 			List<ReceiveCommand> commands,
 			Set<RevCommit> nonAdvertisedParentCommitsOutsidePack,
 			ProgressMonitor pm) throws IOException {
@@ -182,7 +193,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 				newCommitsToVerify.add(commit);
 			} else {
 				// Commit not in pack, check object database
-				if (!repo.getObjectDatabase().has(commit)) {
+				if (!rw.getObjectReader().has(commit)) {
 					throw new MissingObjectException(commit.getId(),
 							Constants.TYPE_COMMIT);
 				}
@@ -299,8 +310,6 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 *
 	 * @param rw
 	 *            the RevWalk to use
-	 * @param repo
-	 *            the repository
 	 * @param newCommitsToVerify
 	 *            commits to verify
 	 * @param checkObjects
@@ -310,12 +319,12 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 * @throws IOException
 	 *             if an I/O error occurs
 	 */
-	private void verifyTreeConnectivity(RevWalk rw, Repository repo,
+	private void verifyTreeConnectivity(RevWalk rw,
 			List<RevCommit> newCommitsToVerify, boolean checkObjects,
 			ProgressMonitor pm) throws IOException {
 
 		for (RevCommit c : newCommitsToVerify) {
-			verifyTreeConnectivityForCommit(c, rw, repo, checkObjects, pm);
+			verifyTreeConnectivityForCommit(c, rw, checkObjects, pm);
 		}
 	}
 
@@ -326,8 +335,6 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 *            the commit
 	 * @param rw
 	 *            the RevWalk to use
-	 * @param repo
-	 *            the repository
 	 * @param checkObjects
 	 *            whether to check objects
 	 * @param pm
@@ -336,9 +343,14 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 	 *             if an I/O error occurs
 	 */
 	private void verifyTreeConnectivityForCommit(RevCommit c, RevWalk rw,
-			Repository repo, boolean checkObjects, ProgressMonitor pm)
-			throws IOException {
-		try (TreeWalk tw = new TreeWalk(rw.getObjectReader())) {
+			boolean checkObjects, ProgressMonitor pm) throws IOException {
+		for (RevCommit p : c.getParents()) {
+			if (c.getTree().equals(p.getTree())) {
+				return;
+			}
+		}
+		ObjectReader reader = rw.getObjectReader();
+		try (TreeWalk tw = new TreeWalk(reader)) {
 			tw.setRecursive(false);
 			tw.addTree(c.getTree());
 			pm.update(1);
@@ -367,8 +379,8 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 					 * database, but the map lookup is faster than the database
 					 * search, so try the map lookup first.
 					 */
-					if (!objectsInPack.contains(newObjId) && (checkObjects
-							|| !repo.getObjectDatabase().has(newObjId))) {
+					if (!objectsInPack.contains(newObjId)
+							&& (checkObjects || !reader.has(newObjId))) {
 						throw new MissingObjectException(newObjId,
 								tw.getFileMode(0).getObjectType());
 					}
@@ -377,8 +389,7 @@ public class TreeWalkConnectivityChecker implements ConnectivityChecker {
 					if (objectsInPack.contains(newObjId)) {
 						tw.enterSubtree();
 						pm.update(1 + c.getParentCount());
-					} else if (checkObjects
-							|| !repo.getObjectDatabase().has(newObjId)) {
+					} else if (checkObjects || !reader.has(newObjId)) {
 						throw new MissingObjectException(newObjId,
 								FileMode.TREE.getObjectType());
 					}
