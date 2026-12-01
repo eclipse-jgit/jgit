@@ -24,6 +24,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "6d5adc59_a896f672",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 51,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T23:53:22Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "fd7a6733_90894f26",
+      "range": {
+        "startLine": 51,
+        "startChar": 53,
+        "endLine": 51,
+        "endChar": 60
+      },
+      "revId": "a639b7dc93e8ec8bd76302867a360f84d499451c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "e4ae0244_e51f0906",
@@ -37,6 +61,30 @@
       "writtenOn": "2026-12-01T20:32:35Z",
       "side": 1,
       "message": "would it be more optimal to create this once and store it to be served just like ObjectId.zeroId() does instead of recreating on all zeroId for sha256?",
+      "range": {
+        "startLine": 93,
+        "startChar": 6,
+        "endLine": 93,
+        "endChar": 41
+      },
+      "revId": "a639b7dc93e8ec8bd76302867a360f84d499451c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f413d198_52ec239f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 93,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T23:53:22Z",
+      "side": 1,
+      "message": "Everybody seems very puzzled with this line. This will throw Illegal argument exception because fromString only understands SHA1.\n\nNow it throws an exception to make it clear this won\u0027t work until we get SHA256 object IDs.",
+      "parentUuid": "e4ae0244_e51f0906",
       "range": {
         "startLine": 93,
         "startChar": 6,
