@@ -449,6 +449,7 @@ public class RenameDetector {
 		deleted = new ArrayList<>();
 		added = new ArrayList<>();
 		done = false;
+		overRenameLimit = false;
 	}
 
 	private void advanceOrCancel(ProgressMonitor pm) throws CanceledException {

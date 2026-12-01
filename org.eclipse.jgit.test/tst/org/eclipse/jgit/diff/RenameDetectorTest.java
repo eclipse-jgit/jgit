@@ -11,6 +11,7 @@
 package org.eclipse.jgit.diff;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -634,6 +635,24 @@ public class RenameDetectorTest extends AbstractRenameDetectionTestCase {
 		} catch (IllegalArgumentException e) {
 			// pass
 		}
+	}
+
+	@Test
+	public void testRenameLimit_NotReportedAfterReset() throws Exception {
+		rd.setRenameLimit(1);
+		rd.add(DiffEntry.add(PATH_A, blob("foo\nbar\nbaz\nblarg\n")));
+		rd.add(DiffEntry.delete(PATH_B, blob("foo\nbar\nbaz\nblah\n")));
+		rd.add(DiffEntry.add(PATH_H, blob("a\nb\nc\nd\n")));
+		rd.add(DiffEntry.delete(PATH_Q, blob("a\nb\nc\n")));
+		rd.compute();
+		assertTrue(rd.isOverRenameLimit());
+
+		// A pass within the limit must not report the previous one.
+		rd.reset();
+		rd.add(DiffEntry.add(PATH_A, blob("foo\nbar\nbaz\nblarg\n")));
+		rd.add(DiffEntry.delete(PATH_B, blob("foo\nbar\nbaz\nblah\n")));
+		rd.compute();
+		assertFalse(rd.isOverRenameLimit());
 	}
 
 	@Test
