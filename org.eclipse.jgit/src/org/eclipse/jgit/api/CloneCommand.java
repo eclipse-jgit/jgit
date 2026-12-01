@@ -40,6 +40,7 @@ import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryBuilderFactory;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.submodule.SubmoduleWalk;
@@ -70,6 +71,8 @@ public class CloneCommand extends TransportCommand<CloneCommand, Git> {
 	private boolean relativePaths;
 
 	private FS fs;
+
+	private RepositoryBuilderFactory repositoryBuilderFactory;
 
 	private String remote = Constants.DEFAULT_REMOTE_NAME;
 
@@ -269,6 +272,9 @@ public class CloneCommand extends TransportCommand<CloneCommand, Git> {
 		command.setRelativeDirs(relativePaths);
 		if (fs != null) {
 			command.setFs(fs);
+		}
+		if (repositoryBuilderFactory != null) {
+			command.setRepositoryBuilderFactory(repositoryBuilderFactory);
 		}
 		if (directory != null) {
 			command.setDirectory(directory);
@@ -582,6 +588,26 @@ public class CloneCommand extends TransportCommand<CloneCommand, Git> {
 	 */
 	public CloneCommand setFs(FS fs) {
 		this.fs = fs;
+		return this;
+	}
+
+	/**
+	 * Set the {@link RepositoryBuilderFactory} used to create the
+	 * {@link org.eclipse.jgit.lib.BaseRepositoryBuilder} for the cloned
+	 * repository.
+	 * <p>
+	 * Applies only to the cloned repository itself and not to submodules cloned
+	 * via {@link #setCloneSubmodules(boolean)}.
+	 *
+	 * @param factory
+	 *            the factory to use, or {@code null} to use the default
+	 *            {@link org.eclipse.jgit.lib.RepositoryBuilder}
+	 * @return {@code this} (for chaining calls).
+	 * @since 8.0
+	 */
+	public CloneCommand setRepositoryBuilderFactory(
+			@Nullable RepositoryBuilderFactory factory) {
+		this.repositoryBuilderFactory = factory;
 		return this;
 	}
 

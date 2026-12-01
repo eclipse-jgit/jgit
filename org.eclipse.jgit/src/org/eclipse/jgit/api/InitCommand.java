@@ -12,18 +12,22 @@ package org.eclipse.jgit.api;
 import java.io.File;
 import java.io.IOException;
 import java.text.MessageFormat;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 
+import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRefNameException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
+import org.eclipse.jgit.lib.BaseRepositoryBuilder;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.RepositoryBuilder;
+import org.eclipse.jgit.lib.RepositoryBuilderFactory;
 import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.StringUtils;
 import org.eclipse.jgit.util.SystemReader;
@@ -43,6 +47,8 @@ public class InitCommand implements Callable<Git> {
 
 	private FS fs;
 
+	private RepositoryBuilderFactory repositoryBuilderFactory;
+
 	private String initialBranch;
 
 	private boolean relativePaths;
@@ -58,7 +64,9 @@ public class InitCommand implements Callable<Git> {
 	@Override
 	public Git call() throws GitAPIException {
 		try {
-			RepositoryBuilder builder = new RepositoryBuilder();
+			BaseRepositoryBuilder<?, ? extends Repository> builder = repositoryBuilderFactory != null
+					? Objects.requireNonNull(repositoryBuilderFactory.get())
+					: new RepositoryBuilder();
 			if (bare)
 				builder.setBare();
 			if (fs != null) {
@@ -200,6 +208,22 @@ public class InitCommand implements Callable<Git> {
 	 */
 	public InitCommand setFs(FS fs) {
 		this.fs = fs;
+		return this;
+	}
+
+	/**
+	 * Set the {@link RepositoryBuilderFactory} used to create the
+	 * {@link BaseRepositoryBuilder} for the initialized repository.
+	 *
+	 * @param factory
+	 *            the factory to use, or {@code null} to use the default
+	 *            {@link RepositoryBuilder}
+	 * @return {@code this} (for chaining calls).
+	 * @since 8.0
+	 */
+	public InitCommand setRepositoryBuilderFactory(
+			@Nullable RepositoryBuilderFactory factory) {
+		this.repositoryBuilderFactory = factory;
 		return this;
 	}
 
