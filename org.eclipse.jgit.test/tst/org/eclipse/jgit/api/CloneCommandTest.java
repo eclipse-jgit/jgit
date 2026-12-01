@@ -15,6 +15,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -34,8 +35,10 @@ import org.eclipse.jgit.api.ListBranchCommand.ListMode;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.junit.RepositoryTestCase;
 import org.eclipse.jgit.junit.TestRepository;
+import org.eclipse.jgit.lib.BaseRepositoryBuilder;
 import org.eclipse.jgit.lib.BranchConfig.BranchRebaseMode;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -1165,6 +1168,67 @@ public class CloneCommandTest extends RepositoryTestCase {
 				git2.getRepository().getObjectDatabase().getShallowCommits());
 		assertEquals("Third commit", commit.getFullMessage());
 		assertEquals(0, commit.getParentCount());
+	}
+
+	@Test
+	public void testCloneWithCustomRepositoryBuilderFactory()
+			throws IOException, JGitInternalException, GitAPIException {
+		File directory = createTempDirectory(
+				"testCloneWithCustomRepositoryBuilderFactory");
+		CloneCommand command = Git.cloneRepository();
+		command.setDirectory(directory);
+		command.setURI(fileUri());
+		command.setRepositoryBuilderFactory(CustomRepositoryBuilder::new);
+		try (Git git2 = command.call()) {
+			Repository clonedRepo = git2.getRepository();
+			assertTrue(clonedRepo instanceof CustomFileRepository);
+			assertEquals("refs/heads/test", clonedRepo.getFullBranch());
+			assertNotNull(clonedRepo.resolve("tag-for-blob"));
+		}
+	}
+
+	@Test
+	public void testCloneWithResetRepositoryBuilderFactory()
+			throws IOException, JGitInternalException, GitAPIException {
+		File directory = createTempDirectory(
+				"testCloneWithResetRepositoryBuilderFactory");
+		CloneCommand command = Git.cloneRepository();
+		command.setDirectory(directory);
+		command.setURI(fileUri());
+		command.setRepositoryBuilderFactory(CustomRepositoryBuilder::new);
+		command.setRepositoryBuilderFactory(null);
+		try (Git git2 = command.call()) {
+			Repository clonedRepo = git2.getRepository();
+			assertEquals(FileRepository.class, clonedRepo.getClass());
+			assertEquals("refs/heads/test", clonedRepo.getFullBranch());
+		}
+	}
+
+	@Test
+	public void testCloneWithNullReturningRepositoryBuilderFactory()
+			throws IOException {
+		File directory = createTempDirectory(
+				"testCloneWithNullReturningRepositoryBuilderFactory");
+		CloneCommand command = Git.cloneRepository();
+		command.setDirectory(directory);
+		command.setURI(fileUri());
+		command.setRepositoryBuilderFactory(() -> null);
+		assertThrows(NullPointerException.class, command::call);
+	}
+
+	private static final class CustomFileRepository extends FileRepository {
+		CustomFileRepository(BaseRepositoryBuilder<?, ?> options)
+				throws IOException {
+			super(options);
+		}
+	}
+
+	private static final class CustomRepositoryBuilder extends
+			BaseRepositoryBuilder<CustomRepositoryBuilder, CustomFileRepository> {
+		@Override
+		public CustomFileRepository build() throws IOException {
+			return new CustomFileRepository(setup());
+		}
 	}
 
 	private void assertTagOption(Repository repo, TagOpt expectedTagOption)

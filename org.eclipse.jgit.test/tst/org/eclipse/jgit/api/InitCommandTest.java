@@ -12,6 +12,7 @@ package org.eclipse.jgit.api;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -20,8 +21,10 @@ import java.io.IOException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.junit.MockSystemReader;
 import org.eclipse.jgit.junit.RepositoryTestCase;
+import org.eclipse.jgit.lib.BaseRepositoryBuilder;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
@@ -313,6 +316,63 @@ public class InitCommandTest extends RepositoryTestCase {
 		try (Git git = Git.init().setDirectory(directory).call()) {
 			assertEquals(caseInsensitive ? "true" : null,
 					IgnoreCaseTestHelper.readIgnoreCase(git.getRepository()));
+		}
+	}
+
+	@Test
+	public void testInitWithCustomRepositoryBuilderFactory()
+			throws IOException, JGitInternalException, GitAPIException {
+		File directory = createTempDirectory(
+				"testInitWithCustomRepositoryBuilderFactory");
+		InitCommand command = new InitCommand();
+		command.setDirectory(directory);
+		command.setRepositoryBuilderFactory(CustomRepositoryBuilder::new);
+		try (Git git = command.call()) {
+			Repository r = git.getRepository();
+			assertTrue(r instanceof CustomFileRepository);
+			assertEquals("refs/heads/master", r.getFullBranch());
+		}
+	}
+
+	@Test
+	public void testInitWithResetRepositoryBuilderFactory()
+			throws IOException, JGitInternalException, GitAPIException {
+		File directory = createTempDirectory(
+				"testInitWithResetRepositoryBuilderFactory");
+		InitCommand command = new InitCommand();
+		command.setDirectory(directory);
+		command.setRepositoryBuilderFactory(CustomRepositoryBuilder::new);
+		command.setRepositoryBuilderFactory(null);
+		try (Git git = command.call()) {
+			Repository r = git.getRepository();
+			assertEquals(FileRepository.class, r.getClass());
+			assertEquals("refs/heads/master", r.getFullBranch());
+		}
+	}
+
+	@Test
+	public void testInitWithNullReturningRepositoryBuilderFactory()
+			throws IOException {
+		File directory = createTempDirectory(
+				"testInitWithNullReturningRepositoryBuilderFactory");
+		InitCommand command = new InitCommand();
+		command.setDirectory(directory);
+		command.setRepositoryBuilderFactory(() -> null);
+		assertThrows(NullPointerException.class, command::call);
+	}
+
+	private static final class CustomFileRepository extends FileRepository {
+		CustomFileRepository(BaseRepositoryBuilder<?, ?> options)
+				throws IOException {
+			super(options);
+		}
+	}
+
+	private static final class CustomRepositoryBuilder extends
+			BaseRepositoryBuilder<CustomRepositoryBuilder, CustomFileRepository> {
+		@Override
+		public CustomFileRepository build() throws IOException {
+			return new CustomFileRepository(setup());
 		}
 	}
 }
