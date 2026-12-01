@@ -24,6 +24,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "ad176963_b24ca878",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MidxMetadataReader.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 142,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T22:54:47Z",
+      "side": 1,
+      "message": "I was trying to avoid catching a runtime exception. In the case of the binary format, is something that the caller wants to know. I am changing it to a checked exception in ObjectFormat.",
+      "parentUuid": "ba5ffb64_4692defb",
+      "range": {
+        "startLine": 141,
+        "startChar": 0,
+        "endLine": 142,
+        "endChar": 47
+      },
+      "revId": "3aeb29f61c2b3b6cc811da698c6f8da73bf9784a",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "d5c88de9_d62ee459",
