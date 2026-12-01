@@ -118,8 +118,22 @@ class PendingGenerator extends Generator {
 					}
 					if ((p.flags & SEEN) != 0)
 						continue;
-					if ((p.flags & PARSED) == 0)
-						p.parseHeaders(walker);
+					if ((p.flags & PARSED) == 0) {
+						try {
+							p.parseHeaders(walker);
+						} catch (MissingObjectException e) {
+							// Like C git, tolerate a missing parent of an
+							// uninteresting commit, e.g. an unreachable loose
+							// commit whose packed parent was pruned. Ancestors
+							// of uninteresting commits only reduce the result.
+							// Don't mark it SEEN so that reaching it from an
+							// interesting commit still fails.
+							if ((c.flags & UNINTERESTING) == 0) {
+								throw e;
+							}
+							continue;
+						}
+					}
 					p.flags |= SEEN;
 					pending.add(p);
 				}

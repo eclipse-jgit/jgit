@@ -10,8 +10,13 @@
 
 package org.eclipse.jgit.revwalk;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.lib.AnyObjectId;
 import org.junit.Test;
 
 public class RevWalkCullTest extends RevWalkTestCase {
@@ -76,5 +81,53 @@ public class RevWalkCullTest extends RevWalkTestCase {
 		// would be parsed. Thus, its parents shouldn't be allocated.
 		//
 		assertNull(a2.getParents());
+	}
+
+	@Test
+	public void testSkipMissingParentOfUninteresting() throws Exception {
+		final RevCommit a = commit();
+		final RevCommit b = commit(a);
+		final RevCommit c = commit();
+		deleteLooseObject(a);
+
+		markStart(rw.parseCommit(c));
+		markUninteresting(rw.parseCommit(b));
+		assertEquals(c, rw.next());
+		assertNull(rw.next());
+	}
+
+	@Test
+	public void testMissingParentOfInterestingFails() throws Exception {
+		final RevCommit a = commit();
+		final RevCommit b = commit(a);
+		deleteLooseObject(a);
+
+		markStart(rw.parseCommit(b));
+		assertThrows(MissingObjectException.class, () -> rw.next());
+	}
+
+	@Test
+	public void testMissingParentSharedWithInterestingFails()
+			throws Exception {
+		// b is newer than c so that it skips a before c reaches it.
+		final RevCommit a = commit();
+		final RevCommit c = commit(a);
+		final RevCommit b = commit(a);
+		deleteLooseObject(a);
+
+		markStart(rw.parseCommit(c));
+		markUninteresting(rw.parseCommit(b));
+		assertThrows(MissingObjectException.class, () -> {
+			while (rw.next() != null) {
+				// walk until the missing parent is reached
+			}
+		});
+	}
+
+	private void deleteLooseObject(AnyObjectId id) throws Exception {
+		assertTrue(db.getObjectDatabase().fileFor(id).delete());
+		// The current rw cached the parsed objects, start with a new one.
+		rw.close();
+		rw = createRevWalk();
 	}
 }
