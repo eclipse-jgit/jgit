@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c4803b74_bc889df1",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 1503,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-01T00:29:41Z",
+      "side": 1,
+      "message": "This does more than the naming implies, maybe call this cache(), trackinCache(), or add this method to the PackIndexCache instead?",
+      "revId": "a0474cbafea0397d367d4fe7e2aaaa45cb14f319",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9ca5de6d_85ca7826",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackIndexCache.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 16,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-01T00:29:41Z",
+      "side": 1,
+      "message": "I don\u0027t think we should be importing from the dfs package in here. This is an indication that some of those classes should likely be moved to a shareable layer.",
+      "revId": "a0474cbafea0397d367d4fe7e2aaaa45cb14f319",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
