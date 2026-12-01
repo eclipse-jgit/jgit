@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ec77374b_2280991f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CommitCommand.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 290,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-01T08:17:53Z",
+      "side": 1,
+      "message": "This check runs after the commit-msg hook. If prepare-commit-msg changes the message and commit-msg then empties it, the commit fails with `NoMessageException`, which is a good thing. \n\nWith *only* the commit-msg hook, the same empty message is accepted.\n\nNative Git refuses the commit in both cases so this (accepting an empty message **without** a prepare-commit-msg hook) is a preexisting behavior in JGit, I simply discovered it while testing. You may choose to address it separately if you want.",
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "20d8ea46_51aefcaf",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-01T08:17:53Z",
+      "side": 1,
+      "message": "When the git dir is outside the work tree (e.g. with a linked worktree), `stripWorkDir` returns `\"\"`, so the hook gets an empty `$1`. On Windows the empty argument is dropped, `$1` becomes `message`, the hook writes a file named `message` into the work tree and the commit message stays unchanged. \n\nTo reproduce it, I used JGit in the console (PGM) in WSL:\n\n```bash\ncd /path/to/jgit\ngit init -q m \u0026\u0026 cd m \u0026\u0026 echo 1 \u003e a \u0026\u0026 git add a \u0026\u0026 git commit -qm init\ngit worktree add -q ../wtl\nprintf \u0027#!/bin/sh\\necho \"arg1\u003d[$1] arg2\u003d[$2]\"\\necho \"[TICKET-1]\" \u003e\u003e \"$1\"\\n\u0027 \u003e .git/hooks/prepare-commit-msg\ncd ../wtl \u0026\u0026 echo 2 \u003e a \u0026\u0026 git add a\n$J commit -m msg; git log -1 --format\u003d%B # outputs: arg1\u003d[message] arg2\u003d[], message \"msg\"\nls # file \"message\" was created\n```",
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
