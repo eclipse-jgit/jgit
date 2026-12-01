@@ -2044,6 +2044,7 @@ public class PackWriter implements AutoCloseable {
 		final RevFlag added = walker.newFlag("added"); //$NON-NLS-1$
 
 		walker.carry(include);
+		walker.setIgnoreMissingUninteresting(ignoreMissingUninteresting);
 
 		int haveEst = have.size();
 		if (have.isEmpty()) {

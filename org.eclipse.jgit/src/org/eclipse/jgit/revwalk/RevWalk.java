@@ -206,6 +206,8 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 
 	private boolean firstParent;
 
+	private boolean ignoreMissingUninteresting;
+
 	boolean shallowCommitsInitialized;
 
 	private enum GetMergedIntoStrategy {
@@ -914,6 +916,37 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 		firstParent = enable;
 		queue = newDateRevQueue(firstParent);
 		pending = new StartGenerator(this);
+	}
+
+	/**
+	 * Whether missing parents of uninteresting commits are ignored
+	 *
+	 * @return {@code true} if a parent of an uninteresting commit that is not
+	 *         found in the repository is skipped; {@code false} (the default)
+	 *         if it causes a
+	 *         {@link org.eclipse.jgit.errors.MissingObjectException}.
+	 * @since 6.10.2
+	 */
+	public boolean isIgnoreMissingUninteresting() {
+		return ignoreMissingUninteresting;
+	}
+
+	/**
+	 * Set whether missing parents of uninteresting commits are ignored.
+	 * <p>
+	 * A repository can contain a commit whose parent is missing, e.g. an
+	 * unreachable commit whose parent was pruned. If enabled, the walk skips
+	 * such a parent when it is reached from an uninteresting commit, like C
+	 * git does. A missing parent reached from an interesting commit still
+	 * causes a {@link org.eclipse.jgit.errors.MissingObjectException}.
+	 *
+	 * @param ignore
+	 *            {@code true} to skip missing parents of uninteresting
+	 *            commits; {@code false} to fail on them.
+	 * @since 6.10.2
+	 */
+	public void setIgnoreMissingUninteresting(boolean ignore) {
+		ignoreMissingUninteresting = ignore;
 	}
 
 	/**
@@ -1651,6 +1684,7 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 		retainOnReset = 0;
 		carryFlags = UNINTERESTING;
 		firstParent = false;
+		ignoreMissingUninteresting = false;
 		objects.clear();
 		roots.clear();
 		queue = newDateRevQueue(firstParent);

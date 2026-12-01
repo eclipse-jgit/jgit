@@ -600,6 +600,57 @@ public class PackWriterTest extends SampleDataRepositoryTestCase {
 		}
 	}
 
+	@Test
+	public void testHaveWithMissingParent() throws Exception {
+		// TestRepository closes repo
+		FileRepository repo = createBareRepository();
+
+		try (TestRepository<FileRepository> testRepo = new TestRepository<>(
+				repo)) {
+			contentA = testRepo.blob("A");
+			contentB = testRepo.blob("B");
+			contentD = testRepo.blob("D");
+			RevCommit a = testRepo.commit().add("f", contentA).create();
+			RevCommit b = testRepo.commit().parent(a).add("f", contentB)
+					.create();
+			RevCommit d = testRepo.commit().add("g", contentD).create();
+			testRepo.getRevWalk().parseHeaders(d);
+			// An unreachable loose commit whose packed parent was pruned.
+			assertTrue(repo.getObjectDatabase().fileFor(a).delete());
+
+			try (RevWalk walk = new RevWalk(repo)) {
+				PackIndex idx = writePack(repo, walk, 0, wants(d), haves(b),
+						EMPTY_ID_SET);
+				assertContent(idx, Arrays.asList(d.getId(),
+						d.getTree().getId(), contentD.getId()));
+			}
+		}
+	}
+
+	@Test
+	public void testHaveWithMissingParentNotIgnored() throws Exception {
+		// TestRepository closes repo
+		FileRepository repo = createBareRepository();
+
+		try (TestRepository<FileRepository> testRepo = new TestRepository<>(
+				repo)) {
+			RevCommit a = testRepo.commit().add("f", testRepo.blob("A"))
+					.create();
+			RevCommit b = testRepo.commit().parent(a)
+					.add("f", testRepo.blob("B")).create();
+			RevCommit d = testRepo.commit().add("g", testRepo.blob("D"))
+					.create();
+			assertTrue(repo.getObjectDatabase().fileFor(a).delete());
+
+			try (PackWriter pw = new PackWriter(repo)) {
+				pw.setIgnoreMissingUninteresting(false);
+				assertThrows(MissingObjectException.class,
+						() -> pw.preparePack(NullProgressMonitor.INSTANCE,
+								wants(d), haves(b)));
+			}
+		}
+	}
+
 	private static void assertContent(PackIndex pi, List<ObjectId> expected) {
 		assertEquals("Pack index has wrong size.", expected.size(),
 				pi.getObjectCount());
