@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "31f9d925_64c74dea",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T22:38:08Z",
+      "side": 1,
+      "message": "nit to move the exception inside the CheckoutLimiter class. LGTM otherwise.",
+      "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8b8a7da4_66005b2a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/errors/CheckoutLimitExceededException.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T22:38:08Z",
+      "side": 1,
+      "message": "nit: This is thrown only in one place (CheckoutLimiter), it could be defined inside that class (and have a private constructor).",
+      "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
