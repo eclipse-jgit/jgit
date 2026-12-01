@@ -20,6 +20,29 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "cffabb46_587def8e",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 30,
+      "author": {
+        "id": 1039306
+      },
+      "writtenOn": "2026-12-01T14:56:10Z",
+      "side": 1,
+      "message": "The hook can also receive the hash of an existing commit, in CGit this is when commit was invoked with `-c`/`--reedit-message`, `-C`/`--reuse-message` or `--amend`. JGit supports amend commits, so we should probably also implement this argument",
+      "range": {
+        "startLine": 28,
+        "startChar": 3,
+        "endLine": 30,
+        "endChar": 29
+      },
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "20d8ea46_51aefcaf",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
         "patchSetId": 4
