@@ -3,6 +3,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "2130dc33_1f29c4e2",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 4
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "I want to introduce this ObjectFormat enum to prepare the code for different hashes, removing hardcoded sizes and so on. \n\nIt assumes that the SHA256 ObjectId will be a drop-in replacement for ObjectId (some form of subclass) and the repository will know its format (at opening time).\n\nIIUC (I may be wrong) the existing (Any)LongObjectId would require to duplicate any method with ObjectId for Sha256(?). \n\nIf the assumptions are too strong, we can wait to show more SHA256 code before committing this.",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "e86b231b_97ab8bc6",
         "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/lib/ObjectFormatTest.java",
         "patchSetId": 4
@@ -14,6 +31,30 @@
       "writtenOn": "2026-11-29T01:37:47Z",
       "side": 1,
       "message": "why is this commented out ?",
+      "range": {
+        "startLine": 25,
+        "startChar": 0,
+        "endLine": 26,
+        "endChar": 61
+      },
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "2f09b6ef_ad64445e",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/lib/ObjectFormatTest.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "Accident while moving code back and forth. Uncommented.",
+      "parentUuid": "e86b231b_97ab8bc6",
       "range": {
         "startLine": 25,
         "startChar": 0,
@@ -59,6 +100,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "6a760a12_deba019a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 91,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "Thanks! Sorry, I didn\u0027t know about these classes. On a quick look, I am surprised they do not \"hang\" from the same class hierarchy as ObjectId. We have been considering only drop-in replacements for ObjectId.\n\nAll in all, I wouldn\u0027t rush any SHA256 work into 8.0.",
+      "parentUuid": "6310345a_08f0f5e7",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "b79fb72b_f9c9e6cb",
@@ -72,6 +131,24 @@
       "writtenOn": "2026-11-29T01:34:22Z",
       "side": 1,
       "message": "this now allocates on every call, there is already an implementation in `LongObjectId.ZEROID`",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "abe11244_dfb2a6fb",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 93,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "This will actually throw an exception with \"illegal sha1 length\", because \"from string\" doesn\u0027t understand anything else than SHA1.",
+      "parentUuid": "b79fb72b_f9c9e6cb",
       "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
@@ -93,6 +170,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "bc8817af_34916346",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 231,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "98e1e2d4_e44ba1e5",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "ce312663_0f87efe7",
@@ -110,6 +205,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "623ae4f2_541c2cae",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 232,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ce312663_0f87efe7",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "b63602b3_b2f6fcb0",
@@ -123,6 +236,24 @@
       "writtenOn": "2026-11-29T01:34:22Z",
       "side": 1,
       "message": "ObjectFormat has 2 values (SHA1, SHA256), but this check doesn\u0027t fail for oidVersion \u003d 3\n```suggestion\n\t\tif (oidVersion \u003c\u003d 0 || oidVersion \u003e ObjectFormat.values().length) {\n```",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "cdea877e_46d7cb95",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 246,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-01T00:26:45Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "b63602b3_b2f6fcb0",
       "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
