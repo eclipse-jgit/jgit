@@ -179,6 +179,10 @@ public class JGitText extends TranslationBundle {
 	/***/ public String checkingOutFiles;
 	/***/ public String checkoutConflictWithFile;
 	/***/ public String checkoutConflictWithFiles;
+	/***/ public String checkoutExceededMaxBytes;
+	/***/ public String checkoutExceededMaxFiles;
+	/***/ public String checkoutLimitMustBeNonNegative;
+	/***/ public String checkoutNegativeByteCount;
 	/***/ public String checkoutUnexpectedResult;
 	/***/ public String classCastNotA;
 	/***/ public String cloneNonEmptyDirectory;
