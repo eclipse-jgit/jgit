@@ -74,6 +74,24 @@
       "parentUuid": "20d8ea46_51aefcaf",
       "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "40244828_f438e0c6",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-02T08:39:45Z",
+      "side": 1,
+      "message": "In the commands above, `$J` is `jgit`",
+      "parentUuid": "1ff33243_5782c4a5",
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
