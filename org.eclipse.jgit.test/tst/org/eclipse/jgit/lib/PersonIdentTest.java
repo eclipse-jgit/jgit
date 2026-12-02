@@ -15,6 +15,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.TimeZone;
 
@@ -136,6 +137,21 @@ public class PersonIdentTest {
 		StringBuilder r = new StringBuilder();
 		PersonIdent.appendSanitized(r, " Baz>\n\u1234<Quux ");
 		assertEquals("Baz\u1234Quux", r.toString());
+	}
+
+	@Test
+	public void testAppendSanitizedStripsNulAndKeepsCarriageReturn() {
+		StringBuilder r = new StringBuilder();
+		PersonIdent.appendSanitized(r, "A\rB\0C\r\nD");
+		assertEquals("A\rBC\rD", r.toString());
+	}
+
+	@Test
+	public void testToExternalStringStripsNul() {
+		PersonIdent personIdent = new PersonIdent("A\0B", "a\0@example.com",
+				Instant.ofEpochSecond(1142878501L), ZoneOffset.UTC);
+		String externalString = personIdent.toExternalString();
+		assertEquals("AB <a@example.com> 1142878501 +0000", externalString);
 	}
 }
 

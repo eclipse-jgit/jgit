@@ -1614,6 +1614,10 @@ public class Config {
 			if (c < 0) {
 				break;
 			}
+			if (c == 0) {
+				throw new ConfigInvalidException(
+						JGitText.get().configSubsectionContainsNullByte);
+			}
 
 			if ('\n' == c) {
 				throw new ConfigInvalidException(
@@ -1624,6 +1628,10 @@ public class Config {
 				switch (c) {
 				case -1:
 					throw new ConfigInvalidException(JGitText.get().endOfFileInEscape);
+
+				case 0:
+					throw new ConfigInvalidException(
+							JGitText.get().configSubsectionContainsNullByte);
 
 				case '\\':
 				case '"':
@@ -1657,6 +1665,10 @@ public class Config {
 			int c = in.read();
 			if (c < 0) {
 				break;
+			}
+			if (c == 0) {
+				throw new ConfigInvalidException(
+						JGitText.get().configValueContainsNullByte);
 			}
 			if ('\n' == c) {
 				if (quote) {
@@ -1723,6 +1735,9 @@ public class Config {
 					}
 					break;
 				}
+				case 0:
+					throw new ConfigInvalidException(
+							JGitText.get().configValueContainsNullByte);
 				default:
 					break;
 				}
