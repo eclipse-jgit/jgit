@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4bb4e85c_efdbf7d0",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1040203
+      },
+      "writtenOn": "2026-12-02T00:24:02Z",
+      "side": 1,
+      "message": "Thanks for the review, Ivan! As I\u0027m not a committer, could you please submit this change?",
+      "revId": "5a2ad882781163a53be55a882fcf56dfcb0aec53",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
