@@ -51,6 +51,24 @@
       "parentUuid": "8b8a7da4_66005b2a",
       "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "5afb32bc_8f8ce123",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/errors/CheckoutLimitExceededException.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1040203
+      },
+      "writtenOn": "2026-12-02T22:49:03Z",
+      "side": 1,
+      "message": "Done, moved into CheckoutLimiter with a private constructor.",
+      "parentUuid": "07135db6_522fea4a",
+      "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
