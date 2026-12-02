@@ -39,6 +39,30 @@
       },
       "revId": "1f0aee6e44a8f473a33ed1535b6557875066b6c7",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "3c373391_00f0c3e8",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/RevWalk.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 1230,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-02T22:33:23Z",
+      "side": 1,
+      "message": "We use the commit-graph to avoid going to the pack. If we use the reader we loose part of that, no? (although it is only querying the index in this case).\n\nI don\u0027t think we should care about staleness here. Whatever maintains the commit-graph should take care to remove it if it could contain purged objects.",
+      "parentUuid": "8415d386_6ec57520",
+      "range": {
+        "startLine": 1230,
+        "startChar": 2,
+        "endLine": 1230,
+        "endChar": 49
+      },
+      "revId": "1f0aee6e44a8f473a33ed1535b6557875066b6c7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
