@@ -33,6 +33,24 @@
       "message": "nit: This is thrown only in one place (CheckoutLimiter), it could be defined inside that class (and have a private constructor).",
       "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "07135db6_522fea4a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/errors/CheckoutLimitExceededException.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1040203
+      },
+      "writtenOn": "2026-12-02T00:57:27Z",
+      "side": 1,
+      "message": "I intend for callers to catch this to tell limit violations from other I/O failures and read reason/limit, so I\u0027d keep it in org.eclipse.jgit.errors as public API.",
+      "parentUuid": "8b8a7da4_66005b2a",
+      "revId": "49d1eada372ed867fe4eb23bdfd75ebb6de81f17",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
