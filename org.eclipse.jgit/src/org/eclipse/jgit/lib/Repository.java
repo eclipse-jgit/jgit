@@ -46,6 +46,7 @@ import java.util.regex.Pattern;
 import org.eclipse.jgit.annotations.NonNull;
 import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.attributes.AttributesNodeProvider;
+import org.eclipse.jgit.dircache.CheckoutLimits;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.errors.AmbiguousObjectException;
 import org.eclipse.jgit.errors.CorruptObjectException;
@@ -1582,6 +1583,18 @@ public abstract class Repository implements AutoCloseable {
 		if (isBare())
 			throw new NoWorkTreeException();
 		return workTree;
+	}
+
+	/**
+	 * Returns per-operation checkout write limits for this repository.
+	 *
+	 * @return configured {@link CheckoutLimits}; defaults to
+	 *         {@link CheckoutLimits#UNLIMITED}
+	 * @since 8.0
+	 */
+	@NonNull
+	public CheckoutLimits getCheckoutLimits() {
+		return CheckoutLimits.UNLIMITED;
 	}
 
 	/**

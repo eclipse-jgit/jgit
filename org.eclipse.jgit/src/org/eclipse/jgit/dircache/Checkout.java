@@ -12,16 +12,22 @@ package org.eclipse.jgit.dircache;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.text.MessageFormat;
+import java.util.Objects;
 
 import org.eclipse.jgit.annotations.NonNull;
 import org.eclipse.jgit.dircache.DirCacheCheckout.CheckoutMetadata;
+import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.internal.util.CheckoutLimiter;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.FileModeCache;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
@@ -43,6 +49,9 @@ public class Checkout {
 	private final FileModeCache cache;
 
 	private final WorkingTreeOptions options;
+
+	@NonNull
+	private final CheckoutLimiter limiter;
 
 	private boolean recursiveDelete;
 
@@ -72,6 +81,9 @@ public class Checkout {
 		this.cache = new FileModeCache(repo);
 		this.options = options != null ? options
 				: repo.getConfig().get(WorkingTreeOptions.KEY);
+		// TODO: Allow ResolveMerger.WorkTreeUpdater.revertModifiedFiles()
+		// to revert without checkout limits.
+		this.limiter = CheckoutLimiter.create(repo.getCheckoutLimits());
 	}
 
 	/**
@@ -130,6 +142,7 @@ public class Checkout {
 	 */
 	public void checkoutGitlink(DirCacheEntry entry, String gitPath)
 			throws IOException {
+		limiter.recordFile();
 		FS fs = cache.getRepository().getFS();
 		File workingTree = cache.getRepository().getWorkTree();
 		String path = gitPath != null ? gitPath : entry.getPathString();
@@ -161,18 +174,25 @@ public class Checkout {
 	 */
 	public void checkout(DirCacheEntry entry, CheckoutMetadata metadata,
 			ObjectReader reader, String gitPath) throws IOException {
+		limiter.recordFile();
 		if (metadata == null) {
 			metadata = CheckoutMetadata.EMPTY;
 		}
 		FS fs = cache.getRepository().getFS();
-		ObjectLoader ol = reader.open(entry.getObjectId());
 		String path = gitPath != null ? gitPath : entry.getPathString();
 		File f = new File(cache.getRepository().getWorkTree(), path);
 		File parentDir = f.getParentFile();
-		CacheItem cachedParent = cache.safeCreateDirectory(path, parentDir,
-				true);
-		if (entry.getFileMode() == FileMode.SYMLINK
-				&& options.getSymLinks() == SymLinks.TRUE) {
+		boolean isSymlink = Objects.equals(entry.getFileMode(),
+				FileMode.SYMLINK)
+				&& options.getSymLinks() == SymLinks.TRUE;
+		if (isSymlink) {
+			if (limiter.hasByteLimit()) {
+				// Charge exact symlink target size before loading into memory.
+				limiter.recordBytes(getBlobSize(reader, entry.getObjectId()));
+			}
+			ObjectLoader ol = reader.open(entry.getObjectId());
+			CacheItem cachedParent = cache.safeCreateDirectory(path, parentDir,
+					true);
 			byte[] bytes = ol.getBytes();
 			String target = RawParseUtils.decode(bytes);
 			if (recursiveDelete && Files.isDirectory(f.toPath(),
@@ -186,10 +206,26 @@ public class Checkout {
 			return;
 		}
 
+		if (limiter.hasByteLimit() && !mayShrinkDuringCheckout(metadata)) {
+			// Pre-check only; actual written bytes are debited by wrapOutputStream below.
+			limiter.checkBytes(getBlobSize(reader, entry.getObjectId()));
+		}
+		ObjectLoader ol = reader.open(entry.getObjectId());
+		CacheItem cachedParent = cache.safeCreateDirectory(path, parentDir,
+				true);
 		File tmpFile = createTempFile(f, parentDir);
-		DirCacheCheckout.getContent(cache.getRepository(), path, metadata, ol,
-				options,
-				new FileOutputStream(tmpFile));
+		try (OutputStream out = limiter
+				.wrapOutputStream(new FileOutputStream(tmpFile))) {
+			DirCacheCheckout.getContent(cache.getRepository(), path, metadata,
+					ol, options, out);
+		} catch (Throwable t) {
+			try {
+				FileUtils.delete(tmpFile, FileUtils.SKIP_MISSING);
+			} catch (IOException cleanupEx) {
+				t.addSuppressed(cleanupEx);
+			}
+			throw t;
+		}
 
 		// The entry needs to correspond to the on-disk file size. If the
 		// content was filtered (either by autocrlf handling or smudge
@@ -268,5 +304,21 @@ public class Checkout {
 			}
 		}
 		return File.createTempFile("._" + name, null, parentDir); //$NON-NLS-1$
+	}
+
+	private static boolean mayShrinkDuringCheckout(CheckoutMetadata metadata) {
+		return metadata.smudgeFilterCommand != null
+				|| metadata.eolStreamType == EolStreamType.TEXT_LF
+				|| metadata.eolStreamType == EolStreamType.AUTO_LF;
+	}
+
+	private static long getBlobSize(ObjectReader reader, ObjectId blobId)
+			throws IOException {
+		long rawSize = reader.getObjectSize(blobId, Constants.OBJ_BLOB);
+		if (rawSize < 0L) {
+			throw new CorruptObjectException(blobId,
+					JGitText.get().corruptObjectNegativeSize);
+		}
+		return rawSize;
 	}
 }
