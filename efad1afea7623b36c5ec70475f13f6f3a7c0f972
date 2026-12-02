@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "93e20641_0fc9b28d",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 8
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1037694
+      },
+      "writtenOn": "2026-12-02T20:40:54Z",
+      "side": 1,
+      "message": "this change might break internal infra of Google in the short term. please don\u0027t make changes to ObjectFormat for the time being.",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
