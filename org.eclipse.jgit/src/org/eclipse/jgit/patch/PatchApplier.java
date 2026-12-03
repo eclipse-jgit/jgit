@@ -300,91 +300,97 @@ public class PatchApplier {
 		Result result = new Result();
 		DirCache dirCache = inCore() ? DirCache.read(reader, beforeTree)
 				: repo.lockDirCache();
+		try {
+			FileModeCache directoryCache = new FileModeCache(repo);
+			DirCacheBuilder dirCacheBuilder = dirCache.builder();
+			Set<String> modifiedPaths = new HashSet<>();
+			for (FileHeader fh : p.getFiles()) {
+				ChangeType type = fh.getChangeType();
+				File src = getFile(fh.getOldPath());
+				File dest = getFile(fh.getNewPath());
+				if (!verifyExistence(fh, src, dest, result)) {
+					continue;
+				}
+				switch (type) {
+				case ADD: {
+					if (dest != null) {
+						directoryCache.safeCreateParentDirectory(
+								fh.getNewPath(), dest.getParentFile(), false);
+						FileUtils.createNewFile(dest);
+					}
+					apply(fh.getNewPath(), dirCache, dirCacheBuilder, dest, fh,
+							result);
+				}
+					break;
+				case MODIFY: {
+					apply(fh.getOldPath(), dirCache, dirCacheBuilder, src, fh,
+							result);
+					break;
+				}
+				case DELETE: {
+					if (!inCore()) {
+						if (!src.delete())
+							throw new IOException(MessageFormat.format(
+									JGitText.get().cannotDeleteFile, src));
+					}
+					break;
+				}
+				case RENAME: {
+					if (!inCore()) {
+						/*
+						 * this is odd: we rename the file on the FS, but
+						 * apply() will write a fresh stream anyway, which will
+						 * overwrite if there were hunks in the patch.
+						 */
+						directoryCache.safeCreateParentDirectory(
+								fh.getNewPath(), dest.getParentFile(), false);
+						FileUtils.rename(src, dest,
+								StandardCopyOption.ATOMIC_MOVE);
+					}
+					String pathWithOriginalContent = inCore() ? fh.getOldPath()
+							: fh.getNewPath();
+					apply(pathWithOriginalContent, dirCache, dirCacheBuilder,
+							dest, fh, result);
+					break;
+				}
+				case COPY: {
+					if (!inCore()) {
+						directoryCache.safeCreateParentDirectory(
+								fh.getNewPath(), dest.getParentFile(), false);
+						Files.copy(src.toPath(), dest.toPath());
+					}
+					apply(fh.getOldPath(), dirCache, dirCacheBuilder, dest, fh,
+							result);
+					break;
+				}
+				}
+				if (fh.getChangeType() != DELETE)
+					modifiedPaths.add(fh.getNewPath());
+				if (fh.getChangeType() != COPY && fh.getChangeType() != ADD)
+					modifiedPaths.add(fh.getOldPath());
+			}
 
-		FileModeCache directoryCache = new FileModeCache(repo);
-		DirCacheBuilder dirCacheBuilder = dirCache.builder();
-		Set<String> modifiedPaths = new HashSet<>();
-		for (FileHeader fh : p.getFiles()) {
-			ChangeType type = fh.getChangeType();
-			File src = getFile(fh.getOldPath());
-			File dest = getFile(fh.getNewPath());
-			if (!verifyExistence(fh, src, dest, result)) {
-				continue;
+			// We processed the patch. Now add things that weren't changed.
+			for (int i = 0; i < dirCache.getEntryCount(); i++) {
+				DirCacheEntry dce = dirCache.getEntry(i);
+				if (!modifiedPaths.contains(dce.getPathString())
+						|| dce.getStage() != DirCacheEntry.STAGE_0)
+					dirCacheBuilder.add(dce);
 			}
-			switch (type) {
-			case ADD: {
-				if (dest != null) {
-					directoryCache.safeCreateParentDirectory(fh.getNewPath(),
-							dest.getParentFile(), false);
-					FileUtils.createNewFile(dest);
-				}
-				apply(fh.getNewPath(), dirCache, dirCacheBuilder, dest, fh, result);
+
+			if (inCore())
+				dirCacheBuilder.finish();
+			else if (!dirCacheBuilder.commit()) {
+				throw new IndexWriteException();
 			}
-				break;
-			case MODIFY: {
-				apply(fh.getOldPath(), dirCache, dirCacheBuilder, src, fh, result);
-				break;
-			}
-			case DELETE: {
-				if (!inCore()) {
-					if (!src.delete())
-						throw new IOException(MessageFormat.format(
-								JGitText.get().cannotDeleteFile, src));
-				}
-				break;
-			}
-			case RENAME: {
-				if (!inCore()) {
-					/*
-					 * this is odd: we rename the file on the FS, but
-					 * apply() will write a fresh stream anyway, which will
-					 * overwrite if there were hunks in the patch.
-					 */
-					directoryCache.safeCreateParentDirectory(fh.getNewPath(),
-							dest.getParentFile(), false);
-					FileUtils.rename(src, dest,
-							StandardCopyOption.ATOMIC_MOVE);
-				}
-				String pathWithOriginalContent = inCore() ?
-						fh.getOldPath() : fh.getNewPath();
-				apply(pathWithOriginalContent, dirCache, dirCacheBuilder, dest, fh, result);
-				break;
-			}
-			case COPY: {
-				if (!inCore()) {
-					directoryCache.safeCreateParentDirectory(fh.getNewPath(),
-							dest.getParentFile(), false);
-					Files.copy(src.toPath(), dest.toPath());
-				}
-				apply(fh.getOldPath(), dirCache, dirCacheBuilder, dest, fh, result);
-				break;
-			}
-			}
-			if (fh.getChangeType() != DELETE)
-				modifiedPaths.add(fh.getNewPath());
-			if (fh.getChangeType() != COPY
-					&& fh.getChangeType() != ADD)
-				modifiedPaths.add(fh.getOldPath());
+
+			result.treeId = dirCache.writeTree(inserter);
+			result.paths = modifiedPaths.stream().sorted()
+					.collect(Collectors.toList());
+			return result;
+		} finally {
+			dirCache.unlock();
 		}
-
-		// We processed the patch. Now add things that weren't changed.
-		for (int i = 0; i < dirCache.getEntryCount(); i++) {
-			DirCacheEntry dce = dirCache.getEntry(i);
-			if (!modifiedPaths.contains(dce.getPathString())
-					|| dce.getStage() != DirCacheEntry.STAGE_0)
-				dirCacheBuilder.add(dce);
-		}
-
-		if (inCore())
-			dirCacheBuilder.finish();
-		else if (!dirCacheBuilder.commit()) {
-			throw new IndexWriteException();
-		}
-
-		result.treeId = dirCache.writeTree(inserter);
-		result.paths = modifiedPaths.stream().sorted()
-				.collect(Collectors.toList());
-		return result;
 	}
 
 	/**
