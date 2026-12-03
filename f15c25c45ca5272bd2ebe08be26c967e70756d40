@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "583d4726_9cc28126",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 9,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-03T17:56:12Z",
+      "side": 1,
+      "message": "It is hard to follow what this change is improving, what applied to before this change (should use past tense for these?), and after this change (should use present or imperative tense for these).",
+      "revId": "f15c25c45ca5272bd2ebe08be26c967e70756d40",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
