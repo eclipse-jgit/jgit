@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "88db5195_df9892d5",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 19,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-03T18:02:17Z",
+      "side": 1,
+      "message": "This change sounds like it has both a refactor and behavior changes in it? Best to split this into multiple changes, each with one concern?",
+      "revId": "e6629a5de05625b616f41f41f0c868604b4a7ecd",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
