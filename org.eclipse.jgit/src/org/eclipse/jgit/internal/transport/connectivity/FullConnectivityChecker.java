@@ -19,6 +19,7 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdSubclassMap;
 import org.eclipse.jgit.lib.ProgressMonitor;
+import org.eclipse.jgit.revwalk.AsyncRevObjectQueue;
 import org.eclipse.jgit.revwalk.ObjectWalk;
 import org.eclipse.jgit.revwalk.RevBlob;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -103,19 +104,26 @@ public final class FullConnectivityChecker implements ConnectivityChecker {
 		if (!hasInteresting) {
 			return false;
 		}
-		for (ObjectId have : haves) {
-			RevObject o = ow.parseAny(have);
-			ow.markUninteresting(o);
-			pm.update(1);
-
-			if (markTrees) {
-				o = ow.peel(o);
-				if (o instanceof RevCommit) {
-					o = ((RevCommit) o).getTree();
-				}
-				if (o instanceof RevTree) {
+		if (!haves.isEmpty()) {
+			AsyncRevObjectQueue q = ow.parseAny(haves, true);
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
 					ow.markUninteresting(o);
+					pm.update(1);
+
+					if (markTrees) {
+						o = ow.peel(o);
+						if (o instanceof RevCommit) {
+							o = ((RevCommit) o).getTree();
+						}
+						if (o instanceof RevTree) {
+							ow.markUninteresting(o);
+						}
+					}
 				}
+			} finally {
+				q.release();
 			}
 		}
 		return true;
