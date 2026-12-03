@@ -20,7 +20,9 @@ import java.text.MessageFormat;
 import java.util.Objects;
 
 import org.eclipse.jgit.annotations.NonNull;
+import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.dircache.DirCacheCheckout.CheckoutMetadata;
+import org.eclipse.jgit.dircache.DirCacheCheckout.StreamSupplier;
 import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.util.CheckoutLimiter;
@@ -38,6 +40,7 @@ import org.eclipse.jgit.treewalk.WorkingTreeOptions;
 import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.FileUtils;
 import org.eclipse.jgit.util.RawParseUtils;
+import org.eclipse.jgit.util.SystemReader;
 
 /**
  * An object that can be used to check out many files.
@@ -78,12 +81,29 @@ public class Checkout {
 	 *            created
 	 */
 	public Checkout(@NonNull Repository repo, WorkingTreeOptions options) {
+		this(repo, options, repo.getCheckoutLimits());
+	}
+
+	/**
+	 * Creates a new {@link Checkout} for checking out from the given
+	 * repository with explicit write limits.
+	 *
+	 * @param repo
+	 *            the {@link Repository} to check out from
+	 * @param options
+	 *            the {@link WorkingTreeOptions} to use; if {@code null}, read
+	 *            from the {@code repo} config when this object is created
+	 * @param limits
+	 *            explicit per-operation checkout limits
+	 * @since 8.0
+	 */
+	public Checkout(@NonNull Repository repo,
+			@Nullable WorkingTreeOptions options,
+			@NonNull CheckoutLimits limits) {
 		this.cache = new FileModeCache(repo);
 		this.options = options != null ? options
 				: repo.getConfig().get(WorkingTreeOptions.KEY);
-		// TODO: Allow ResolveMerger.WorkTreeUpdater.revertModifiedFiles()
-		// to revert without checkout limits.
-		this.limiter = CheckoutLimiter.create(repo.getCheckoutLimits());
+		this.limiter = CheckoutLimiter.create(Objects.requireNonNull(limits));
 	}
 
 	/**
@@ -213,19 +233,8 @@ public class Checkout {
 		ObjectLoader ol = reader.open(entry.getObjectId());
 		CacheItem cachedParent = cache.safeCreateDirectory(path, parentDir,
 				true);
-		File tmpFile = createTempFile(f, parentDir);
-		try (OutputStream out = limiter
-				.wrapOutputStream(new FileOutputStream(tmpFile))) {
-			DirCacheCheckout.getContent(cache.getRepository(), path, metadata,
-					ol, options, out);
-		} catch (Throwable t) {
-			try {
-				FileUtils.delete(tmpFile, FileUtils.SKIP_MISSING);
-			} catch (IOException cleanupEx) {
-				t.addSuppressed(cleanupEx);
-			}
-			throw t;
-		}
+		File tmpFile = writeTempFile(f, parentDir, path, metadata,
+				ol::openStream);
 
 		// The entry needs to correspond to the on-disk file size. If the
 		// content was filtered (either by autocrlf handling or smudge
@@ -247,6 +256,73 @@ public class Checkout {
 					fs.setExecute(tmpFile, false);
 			}
 		}
+		moveTempFile(tmpFile, f, cachedParent);
+		entry.setLastModified(fs.lastModifiedInstant(f));
+	}
+
+	/**
+	 * Writes streamed content to {@code gitPath} in the working tree while
+	 * enforcing this {@link Checkout}'s limits.
+	 *
+	 * @param inputStream
+	 *            supplies the content to write
+	 * @param metadata
+	 *            {@link CheckoutMetadata} to use for CR/LF handling and smudge
+	 *            filtering, or {@code null} for defaults
+	 * @param gitPath
+	 *            repository-relative path of the file to write
+	 * @throws IOException
+	 *             if {@code gitPath} is invalid, the file cannot be written, or
+	 *             checkout limits are exceeded
+	 * @since 8.0
+	 */
+	public void checkout(@NonNull StreamSupplier inputStream,
+			@Nullable CheckoutMetadata metadata, @NonNull String gitPath)
+			throws IOException {
+		Objects.requireNonNull(inputStream);
+		Objects.requireNonNull(gitPath);
+		SystemReader.getInstance().checkPath(gitPath);
+		File f = new File(cache.getRepository().getWorkTree(), gitPath);
+		File parentDir = f.getParentFile();
+		limiter.recordFile();
+		if (metadata == null) {
+			metadata = CheckoutMetadata.EMPTY;
+		}
+		FS fs = cache.getRepository().getFS();
+		CacheItem cachedParent = cache.safeCreateDirectory(gitPath, parentDir,
+				false);
+		boolean preserveExecute = fs.supportsExecute()
+				&& Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)
+				&& fs.canExecute(f);
+		File tmpFile = writeTempFile(f, parentDir, gitPath, metadata,
+				inputStream);
+		if (preserveExecute) {
+			fs.setExecute(tmpFile, true);
+		}
+		moveTempFile(tmpFile, f, cachedParent);
+	}
+
+	private File writeTempFile(File f, File parentDir, String gitPath,
+			CheckoutMetadata metadata, StreamSupplier inputStream)
+			throws IOException {
+		File tmpFile = createTempFile(f, parentDir);
+		try (OutputStream out = limiter
+				.wrapOutputStream(new FileOutputStream(tmpFile))) {
+			DirCacheCheckout.getContent(cache.getRepository(), gitPath,
+					metadata, inputStream, options, out);
+		} catch (Throwable t) {
+			try {
+				FileUtils.delete(tmpFile, FileUtils.SKIP_MISSING);
+			} catch (IOException cleanupEx) {
+				t.addSuppressed(cleanupEx);
+			}
+			throw t;
+		}
+		return tmpFile;
+	}
+
+	private void moveTempFile(File tmpFile, File f, CacheItem cachedParent)
+			throws IOException {
 		try {
 			boolean isDir = Files.isDirectory(f.toPath(),
 					LinkOption.NOFOLLOW_LINKS);
@@ -272,7 +348,6 @@ public class Checkout {
 				FileUtils.delete(tmpFile);
 			}
 		}
-		entry.setLastModified(fs.lastModifiedInstant(f));
 	}
 
 	/**

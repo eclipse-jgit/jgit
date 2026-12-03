@@ -26,7 +26,6 @@ import static org.eclipse.jgit.lib.Constants.OBJ_BLOB;
 
 import java.io.Closeable;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -52,10 +51,10 @@ import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.diff.Sequence;
 import org.eclipse.jgit.dircache.Checkout;
+import org.eclipse.jgit.dircache.CheckoutLimits;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheBuildIterator;
 import org.eclipse.jgit.dircache.DirCacheBuilder;
-import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheCheckout.CheckoutMetadata;
 import org.eclipse.jgit.dircache.DirCacheCheckout.StreamSupplier;
 import org.eclipse.jgit.dircache.DirCacheEntry;
@@ -63,6 +62,7 @@ import org.eclipse.jgit.errors.BinaryBlobException;
 import org.eclipse.jgit.errors.IndexWriteException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.internal.util.CheckoutLimiter;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -559,14 +559,16 @@ public class ResolveMerger extends ThreeWayMerger {
 				result.modifiedFiles.clear();
 				return;
 			}
-			if (indexChangesWritten) {
+			if (indexChangesWritten || result.modifiedFiles.isEmpty()) {
 				return;
 			}
+			Checkout revertCheckout = new Checkout(nonNullRepo(),
+					workingTreeOptions, CheckoutLimits.UNLIMITED);
 			for (String path : result.modifiedFiles) {
 				DirCacheEntry entry = dirCache.getEntry(path);
 				if (entry != null) {
-					checkout.checkout(entry, cleanupMetadataByPath.get(path),
-							reader, path);
+					revertCheckout.checkout(entry,
+							cleanupMetadataByPath.get(path), reader, path);
 				}
 			}
 		}
@@ -590,7 +592,9 @@ public class ResolveMerger extends ThreeWayMerger {
 		 * @param path
 		 *            of the file to be updated
 		 * @param file
-		 *            to be updated
+		 *            unused; retained for binary compatibility (the target file
+		 *            is resolved from {@code path} under the repository working
+		 *            tree)
 		 * @throws IOException
 		 *             if the file cannot be updated
 		 */
@@ -600,15 +604,8 @@ public class ResolveMerger extends ThreeWayMerger {
 			if (inCore) {
 				return;
 			}
-			checkout.safeCreateParentDirectory(path, file.getParentFile(),
-					false);
-			CheckoutMetadata metadata = new CheckoutMetadata(streamType,
-					smudgeCommand);
-
-			try (OutputStream outputStream = new FileOutputStream(file)) {
-				DirCacheCheckout.getContent(repo, path, metadata, inputStream,
-						workingTreeOptions, outputStream);
-			}
+			checkout.checkout(inputStream,
+					new CheckoutMetadata(streamType, smudgeCommand), path);
 		}
 
 		/**
@@ -837,6 +834,8 @@ public class ResolveMerger extends ThreeWayMerger {
 
 	private ConflictStyle conflictStyle;
 
+	private final CheckoutLimiter mergeBufferLimiter;
+
 	/**
 	 * The {@link ContentMergeStrategy} to use for "resolve" and "recursive"
 	 * merges.
@@ -877,6 +876,8 @@ public class ResolveMerger extends ThreeWayMerger {
 		conflictStyle = getConflictStyle(config);
 		commitNames = defaultCommitNames();
 		this.inCore = inCore;
+		mergeBufferLimiter = CheckoutLimiter
+				.create(local.getCheckoutLimits());
 	}
 
 	/**
@@ -904,6 +905,7 @@ public class ResolveMerger extends ThreeWayMerger {
 		conflictStyle = getConflictStyle(config);
 		commitNames = defaultCommitNames();
 		inCore = true;
+		mergeBufferLimiter = CheckoutLimiter.create(CheckoutLimits.UNLIMITED);
 	}
 
 	/**
@@ -1695,17 +1697,18 @@ public class ResolveMerger extends ThreeWayMerger {
 				db != null ? nonNullRepo().getDirectory() : null, workTreeUpdater.getInCoreFileSizeLimit());
 		boolean success = false;
 		try {
-			switch (conflictStyle) {
-			case MERGE:
-				new MergeFormatter().formatMerge(buf, result,
-						Arrays.asList(commitNames), UTF_8);
-				break;
-			case DIFF3:
-				new MergeFormatter().formatMergeDiff3(buf, result,
-						Arrays.asList(commitNames), UTF_8);
-				break;
+			try (OutputStream out = mergeBufferLimiter.wrapOutputStream(buf)) {
+				switch (conflictStyle) {
+				case MERGE:
+					new MergeFormatter().formatMerge(out, result,
+							Arrays.asList(commitNames), UTF_8);
+					break;
+				case DIFF3:
+					new MergeFormatter().formatMergeDiff3(out, result,
+							Arrays.asList(commitNames), UTF_8);
+					break;
+				}
 			}
-			buf.close();
 			success = true;
 		} finally {
 			if (!success) {
