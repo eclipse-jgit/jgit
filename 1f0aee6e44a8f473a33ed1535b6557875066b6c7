@@ -63,6 +63,30 @@
       },
       "revId": "1f0aee6e44a8f473a33ed1535b6557875066b6c7",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "3131b924_fe9beba4",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/RevWalk.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 1230,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-03T09:20:44Z",
+      "side": 1,
+      "message": "Fair enough, consistent with how parseHeaders already trusts the graph. For reference, C git added an existence check for the analogous lookup (lookup_commit_in_graph, GIT_COMMIT_GRAPH_PARANOIA) after stale graphs caused issues, so a follow-up opt-in check might be worth it if this bites someone. Not blocking.",
+      "parentUuid": "3c373391_00f0c3e8",
+      "range": {
+        "startLine": 1230,
+        "startChar": 2,
+        "endLine": 1230,
+        "endChar": 49
+      },
+      "revId": "1f0aee6e44a8f473a33ed1535b6557875066b6c7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
