@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "cf837683_d8cc44ea",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 1
+      },
+      "lineNbr": 9,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-03T17:58:22Z",
+      "side": 1,
+      "message": "Here too, it is hard to tell what this change is altering dues to the tenses used, everything seems to be in the present tense.",
+      "revId": "8cc8d60c61636bf4da8f5374e08514832b6f605f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
