@@ -163,6 +163,10 @@ public class RevCommit extends RevObject {
 		this.graphPosition = graphPosition;
 	}
 
+	boolean inCommitGraph() {
+		return graphPosition >= 0;
+	}
+
 	@Override
 	final void parseHeaders(RevWalk walk) throws MissingObjectException,
 			IncorrectObjectTypeException, IOException {

@@ -1330,22 +1330,55 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 	 */
 	public <T extends ObjectId> AsyncRevObjectQueue parseAny(
 			Iterable<T> objectIds, boolean reportMissing) {
+		CommitGraph cg = null;
 		List<T> need = new ArrayList<>();
 		List<RevObject> have = new ArrayList<>();
 		for (T id : objectIds) {
 			RevObject r = objects.get(id);
-			if (r != null && (r.flags & PARSED) != 0)
+			if (r != null && (r.flags & PARSED) != 0) {
 				have.add(r);
-			else
+			} else if (!isRetainBody()) {
+				if (r == null) {
+					if (cg == null) {
+						cg = commitGraph();
+					}
+					if (cg.findGraphPosition(id) >= 0) {
+						// Use 1-arg createCommit(id) so subclasses still
+						// overriding createCommit(AnyObjectId) receive their
+						// custom RevCommit subtype.
+						RevCommit c = createCommit(id);
+						if (c.inCommitGraph()) {
+							objects.add(c);
+							have.add(c);
+						} else {
+							need.add(id);
+						}
+					} else {
+						need.add(id);
+					}
+				} else if (r instanceof RevCommit
+						&& ((RevCommit) r).inCommitGraph()) {
+					have.add(r);
+				} else {
+					need.add(id);
+				}
+			} else {
 				need.add(id);
+			}
 		}
 
 		final Iterator<RevObject> objItr = have.iterator();
 		if (need.isEmpty()) {
 			return new AsyncRevObjectQueue() {
 				@Override
-				public RevObject next() {
-					return objItr.hasNext() ? objItr.next() : null;
+				public RevObject next()
+						throws MissingObjectException, IOException {
+					if (objItr.hasNext()) {
+						RevObject r = objItr.next();
+						parseHeaders(r);
+						return r;
+					}
+					return null;
 				}
 
 				@Override
@@ -1365,8 +1398,11 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 			@Override
 			public RevObject next() throws MissingObjectException,
 					IncorrectObjectTypeException, IOException {
-				if (objItr.hasNext())
-					return objItr.next();
+				if (objItr.hasNext()) {
+					RevObject r = objItr.next();
+					parseHeaders(r);
+					return r;
+				}
 				if (!lItr.next())
 					return null;
 
