@@ -1334,18 +1334,32 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 		List<RevObject> have = new ArrayList<>();
 		for (T id : objectIds) {
 			RevObject r = objects.get(id);
-			if (r != null && (r.flags & PARSED) != 0)
+			if (r != null && (r.flags & PARSED) != 0) {
 				have.add(r);
-			else
+			} else if (!isRetainBody()) {
+				RevCommit c = lookupCommitInGraph(id, r);
+				if (c != null) {
+					have.add(c);
+				} else {
+					need.add(id);
+				}
+			} else {
 				need.add(id);
+			}
 		}
 
 		final Iterator<RevObject> objItr = have.iterator();
 		if (need.isEmpty()) {
 			return new AsyncRevObjectQueue() {
 				@Override
-				public RevObject next() {
-					return objItr.hasNext() ? objItr.next() : null;
+				public RevObject next()
+						throws MissingObjectException, IOException {
+					if (objItr.hasNext()) {
+						RevObject r = objItr.next();
+						parseHeaders(r);
+						return r;
+					}
+					return null;
 				}
 
 				@Override
@@ -1365,8 +1379,11 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 			@Override
 			public RevObject next() throws MissingObjectException,
 					IncorrectObjectTypeException, IOException {
-				if (objItr.hasNext())
-					return objItr.next();
+				if (objItr.hasNext()) {
+					RevObject r = objItr.next();
+					parseHeaders(r);
+					return r;
+				}
 				if (!lItr.next())
 					return null;
 
@@ -1396,6 +1413,29 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 				lItr.release();
 			}
 		};
+	}
+
+	@Nullable
+	private RevCommit lookupCommitInGraph(AnyObjectId id,
+			@Nullable RevObject existing) {
+		if (existing != null) {
+			return existing instanceof RevCommit
+					&& ((RevCommit) existing).inCommitGraph()
+							? (RevCommit) existing
+							: null;
+		}
+		if (commitGraph().findGraphPosition(id) < 0) {
+			return null;
+		}
+		// Use 1-arg createCommit(id) so subclasses still overriding
+		// createCommit(AnyObjectId) receive their custom RevCommit subtype.
+		RevCommit c = createCommit(id);
+		// Legacy 1-arg createCommit subclasses leave graphPosition = -1.
+		if (!c.inCommitGraph()) {
+			return null;
+		}
+		objects.add(c);
+		return c;
 	}
 
 	/**
