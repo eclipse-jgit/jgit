@@ -26,7 +26,6 @@ import static org.eclipse.jgit.lib.Constants.OBJ_BLOB;
 
 import java.io.Closeable;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -52,10 +51,10 @@ import org.eclipse.jgit.diff.RawText;
 import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.diff.Sequence;
 import org.eclipse.jgit.dircache.Checkout;
+import org.eclipse.jgit.dircache.CheckoutLimits;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheBuildIterator;
 import org.eclipse.jgit.dircache.DirCacheBuilder;
-import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheCheckout.CheckoutMetadata;
 import org.eclipse.jgit.dircache.DirCacheCheckout.StreamSupplier;
 import org.eclipse.jgit.dircache.DirCacheEntry;
@@ -63,6 +62,8 @@ import org.eclipse.jgit.errors.BinaryBlobException;
 import org.eclipse.jgit.errors.IndexWriteException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.internal.util.CheckoutLimiter;
+import org.eclipse.jgit.internal.util.CheckoutLimiter.CheckoutLimitExceededException;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -559,14 +560,16 @@ public class ResolveMerger extends ThreeWayMerger {
 				result.modifiedFiles.clear();
 				return;
 			}
-			if (indexChangesWritten) {
+			if (indexChangesWritten || result.modifiedFiles.isEmpty()) {
 				return;
 			}
+			Checkout revertCheckout = new Checkout(nonNullRepo(),
+					workingTreeOptions, CheckoutLimits.UNLIMITED);
 			for (String path : result.modifiedFiles) {
 				DirCacheEntry entry = dirCache.getEntry(path);
 				if (entry != null) {
-					checkout.checkout(entry, cleanupMetadataByPath.get(path),
-							reader, path);
+					revertCheckout.checkout(entry,
+							cleanupMetadataByPath.get(path), reader, path);
 				}
 			}
 		}
@@ -588,27 +591,46 @@ public class ResolveMerger extends ThreeWayMerger {
 		 * @param smudgeCommand
 		 *            for formatting the content
 		 * @param path
-		 *            of the file to be updated
-		 * @param file
-		 *            to be updated
+		 *            of the file to be updated, relative to the working tree
 		 * @throws IOException
 		 *             if the file cannot be updated
+		 * @since 8.0
 		 */
 		public void updateFileWithContent(StreamSupplier inputStream,
-				EolStreamType streamType, String smudgeCommand, String path,
-				File file) throws IOException {
+				EolStreamType streamType, String smudgeCommand, String path)
+				throws IOException {
 			if (inCore) {
 				return;
 			}
-			checkout.safeCreateParentDirectory(path, file.getParentFile(),
-					false);
-			CheckoutMetadata metadata = new CheckoutMetadata(streamType,
-					smudgeCommand);
+			checkout.checkout(inputStream,
+					new CheckoutMetadata(streamType, smudgeCommand), path);
+		}
 
-			try (OutputStream outputStream = new FileOutputStream(file)) {
-				DirCacheCheckout.getContent(repo, path, metadata, inputStream,
-						workingTreeOptions, outputStream);
-			}
+		/**
+		 * Updates the file in the checkout with the given content.
+		 *
+		 * @param inputStream
+		 *            the content to be updated
+		 * @param streamType
+		 *            for parsing the content
+		 * @param smudgeCommand
+		 *            for formatting the content
+		 * @param path
+		 *            of the file to be updated
+		 * @param file
+		 *            ignored; the target file is resolved from {@code path}
+		 *            under the repository working tree
+		 * @throws IOException
+		 *             if the file cannot be updated
+		 * @deprecated use
+		 *             {@link #updateFileWithContent(StreamSupplier, EolStreamType, String, String)}
+		 *             instead
+		 */
+		@Deprecated(since = "8.0")
+		public void updateFileWithContent(StreamSupplier inputStream,
+				EolStreamType streamType, String smudgeCommand, String path,
+				File file) throws IOException {
+			updateFileWithContent(inputStream, streamType, smudgeCommand, path);
 		}
 
 		/**
@@ -837,6 +859,8 @@ public class ResolveMerger extends ThreeWayMerger {
 
 	private ConflictStyle conflictStyle;
 
+	private final CheckoutLimiter mergeBufferLimiter;
+
 	/**
 	 * The {@link ContentMergeStrategy} to use for "resolve" and "recursive"
 	 * merges.
@@ -877,6 +901,8 @@ public class ResolveMerger extends ThreeWayMerger {
 		conflictStyle = getConflictStyle(config);
 		commitNames = defaultCommitNames();
 		this.inCore = inCore;
+		mergeBufferLimiter = CheckoutLimiter
+				.create(local.getCheckoutLimits());
 	}
 
 	/**
@@ -904,6 +930,7 @@ public class ResolveMerger extends ThreeWayMerger {
 		conflictStyle = getConflictStyle(config);
 		commitNames = defaultCommitNames();
 		inCore = true;
+		mergeBufferLimiter = CheckoutLimiter.create(CheckoutLimits.UNLIMITED);
 	}
 
 	/**
@@ -1685,7 +1712,7 @@ public class ResolveMerger extends ThreeWayMerger {
 		File of = new File(workTree, gitPath);
 		EolStreamType eol = workTreeUpdater.detectCheckoutStreamType(attributes);
 		workTreeUpdater.updateFileWithContent(rawMerged::openInputStream,
-				eol, tw.getSmudgeCommand(attributes), gitPath, of);
+				eol, tw.getSmudgeCommand(attributes), gitPath);
 		return of;
 	}
 
@@ -1695,17 +1722,18 @@ public class ResolveMerger extends ThreeWayMerger {
 				db != null ? nonNullRepo().getDirectory() : null, workTreeUpdater.getInCoreFileSizeLimit());
 		boolean success = false;
 		try {
-			switch (conflictStyle) {
-			case MERGE:
-				new MergeFormatter().formatMerge(buf, result,
-						Arrays.asList(commitNames), UTF_8);
-				break;
-			case DIFF3:
-				new MergeFormatter().formatMergeDiff3(buf, result,
-						Arrays.asList(commitNames), UTF_8);
-				break;
+			try (OutputStream out = mergeBufferLimiter.wrapOutputStream(buf)) {
+				switch (conflictStyle) {
+				case MERGE:
+					new MergeFormatter().formatMerge(out, result,
+							Arrays.asList(commitNames), UTF_8);
+					break;
+				case DIFF3:
+					new MergeFormatter().formatMergeDiff3(out, result,
+							Arrays.asList(commitNames), UTF_8);
+					break;
+				}
 			}
-			buf.close();
 			success = true;
 		} finally {
 			if (!success) {
@@ -1967,11 +1995,19 @@ public class ResolveMerger extends ThreeWayMerger {
 				tw.setFilter(TreeFilter.ANY_DIFF);
 			}
 
-			if (!mergeTreeWalk(tw, ignoreConflicts)) {
-				return false;
+			try {
+				if (!mergeTreeWalk(tw, ignoreConflicts)) {
+					return false;
+				}
+				workTreeUpdater.writeWorkTreeChanges(true);
+			} catch (CheckoutLimitExceededException e) {
+				try {
+					workTreeUpdater.revertModifiedFiles();
+				} catch (IOException revertError) {
+					e.addSuppressed(revertError);
+				}
+				throw e;
 			}
-
-			workTreeUpdater.writeWorkTreeChanges(true);
 			if (getUnmergedPaths().isEmpty() && !failed()) {
 				WorkTreeUpdater.Result result = workTreeUpdater.writeIndexChanges();
 				resultTree = result.getTreeId();
