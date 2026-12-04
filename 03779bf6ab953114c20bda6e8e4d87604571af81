@@ -16,6 +16,23 @@
       "message": "trigger build",
       "revId": "03779bf6ab953114c20bda6e8e4d87604571af81",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4280c105_71d59192",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T21:38:25Z",
+      "side": 1,
+      "message": "Error grabbing Grapes -- [unresolved dependency: org.eclipse.jgit#org.eclipse.jgit;6.7.0.202309050840-r: not found]\n \n Unrelated to this change. It builds and passes tests locally.",
+      "revId": "03779bf6ab953114c20bda6e8e4d87604571af81",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
