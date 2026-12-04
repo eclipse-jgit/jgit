@@ -21,17 +21,26 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jgit.diff.DiffConfig;
+import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.LargeObjectException;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.AsyncObjectLoaderQueue;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectLoader;
+import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.filter.MessageRevFilter;
@@ -64,16 +73,16 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 		};
 	}
 
-	private void assertParsedCommit(RevCommit expected, RevCommit actual,
-			int expectedGeneration, boolean expectBody) {
+	private void assertParsedCommit(RevWalk walk, RevCommit expected,
+			RevCommit actual, int expectedGeneration, boolean expectBody) {
 		assertTrue((actual.flags & RevWalk.PARSED) != 0);
-		assertTrue(rw.shallowCommitsInitialized);
+		assertTrue(walk.shallowCommitsInitialized);
 		assertEquals(expectedGeneration, actual.getGeneration());
 		assertEquals(expected.getId(), actual.getId());
 		assertEquals(expected.getTree(), actual.getTree());
 		assertEquals(expected.getCommitTime(), actual.getCommitTime());
 		assertArrayEquals(expected.getParents(), actual.getParents());
-		assertSame(rw.lookupOrNull(expected), actual);
+		assertSame(walk.lookupOrNull(expected), actual);
 		if (expectBody) {
 			assertNotNull(actual.getRawBuffer());
 			assertArrayEquals(expected.getRawBuffer(), actual.getRawBuffer());
@@ -81,6 +90,12 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 		} else {
 			assertNull(actual.getRawBuffer());
 		}
+	}
+
+	private void assertParsedCommit(RevCommit expected, RevCommit actual,
+			int expectedGeneration, boolean expectBody) {
+		assertParsedCommit(rw, expected, actual, expectedGeneration,
+				expectBody);
 	}
 
 	@Test
@@ -371,6 +386,278 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 			assertThrows(LargeObjectException.class,
 					() -> failingRw.parseAny(c2));
 			assertNull(failingRw.lookupOrNull(c2));
+		}
+	}
+
+	@Test
+	public void testParseAnyBatch() throws Exception {
+		RevCommit c1 = commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+		RevCommit c3 = commitFile("file3", "3", "other");
+		RevTag tag = tag("v1", c1);
+		RevBlob blob = blob("batch-blob");
+
+		enableAndWriteCommitGraph();
+		RevCommit c4 = commitFile("file4", "4", "master");
+
+		// retainBody = false, all commits in commit-graph (not in objects,
+		// unparsed in objects, already parsed, and duplicate)
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader()); RevWalk walk = new RevWalk(reader)) {
+			walk.setRetainBody(false);
+			RevCommit unparsedC2 = walk.lookupCommit(c2.getId());
+			RevCommit parsedC3 = (RevCommit) walk.parseAny(c3.getId());
+			assertTrue(reader.singleOpens.isEmpty());
+
+			List<RevObject> yielded = new ArrayList<>();
+			AsyncRevObjectQueue q = walk.parseAny(
+					asList(c1.getId(), c2.getId(), c3.getId(), c1.getId()),
+					true);
+			assertNull(walk.lookupOrNull(c1));
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					yielded.add(o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertTrue(reader.singleOpens.isEmpty());
+			assertTrue(reader.batchOpens.isEmpty());
+			assertEquals(4, yielded.size());
+			assertSame(yielded.get(0), yielded.get(3));
+			assertSame(unparsedC2, yielded.get(1));
+			assertSame(parsedC3, yielded.get(2));
+			assertParsedCommit(walk, c1, (RevCommit) yielded.get(0), 1, false);
+			assertParsedCommit(walk, c2, (RevCommit) yielded.get(1), 2, false);
+			assertParsedCommit(walk, c3, (RevCommit) yielded.get(2), 3, false);
+		}
+
+		// retainBody = false, mix of commit-graph commits and non-graph objects
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader()); RevWalk walk = new RevWalk(reader)) {
+			walk.setRetainBody(false);
+			walk.lookupCommit(c2.getId());
+
+			Map<ObjectId, RevObject> byId = new HashMap<>();
+			AsyncRevObjectQueue q = walk.parseAny(
+					asList(c1.getId(), c2.getId(), c4.getId(), tag.getId(),
+							c2.getTree().getId(), blob.getId()),
+					true);
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					byId.put(o.getId(), o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertTrue(reader.singleOpens.isEmpty());
+			assertEquals(1, reader.batchOpens.size());
+			assertEquals(
+					new HashSet<>(asList(c4.getId(), tag.getId(),
+							c2.getTree().getId(), blob.getId())),
+					reader.batchOpens.get(0));
+
+			assertEquals(6, byId.size());
+			assertParsedCommit(walk, c1, (RevCommit) byId.get(c1.getId()), 1,
+					false);
+			assertParsedCommit(walk, c2, (RevCommit) byId.get(c2.getId()), 2,
+					false);
+			assertParsedCommit(walk, c4, (RevCommit) byId.get(c4.getId()),
+					Constants.COMMIT_GENERATION_UNKNOWN, false);
+			assertTrue(byId.get(tag.getId()) instanceof RevTag);
+			assertTrue(byId.get(c2.getTree().getId()) instanceof RevTree);
+			assertTrue(byId.get(blob.getId()) instanceof RevBlob);
+		}
+
+		// retainBody = false, missing object with commit-graph commit
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader()); RevWalk walk = new RevWalk(reader)) {
+			walk.setRetainBody(false);
+			ObjectId missingId = ObjectId
+					.fromString("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+			AsyncRevObjectQueue q = walk.parseAny(asList(c1.getId(), missingId),
+					true);
+			try {
+				RevObject first = q.next();
+				assertTrue(first instanceof RevCommit);
+				assertParsedCommit(walk, c1, (RevCommit) first, 1, false);
+				MissingObjectException e = assertThrows(
+						MissingObjectException.class, q::next);
+				assertEquals(missingId, e.getObjectId());
+			} finally {
+				q.release();
+			}
+			assertTrue(reader.singleOpens.isEmpty());
+			assertEquals(1, reader.batchOpens.size());
+			assertEquals(Collections.singleton(missingId),
+					reader.batchOpens.get(0));
+		}
+
+		// retainBody = true, commits are batch-opened and retain bodies
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader()); RevWalk walk = new RevWalk(reader)) {
+			assertTrue(walk.isRetainBody());
+			Map<ObjectId, RevObject> byId = new HashMap<>();
+			AsyncRevObjectQueue q = walk
+					.parseAny(asList(c1.getId(), c2.getId()), true);
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					byId.put(o.getId(), o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertTrue(reader.singleOpens.isEmpty());
+			assertEquals(1, reader.batchOpens.size());
+			assertEquals(new HashSet<>(asList(c1.getId(), c2.getId())),
+					reader.batchOpens.get(0));
+			assertParsedCommit(walk, c1, (RevCommit) byId.get(c1.getId()), 1,
+					true);
+			assertParsedCommit(walk, c2, (RevCommit) byId.get(c2.getId()), 2,
+					true);
+		}
+	}
+
+	@Test
+	public void testParseAnyBatchWithSubclassOverridingCreateCommit()
+			throws Exception {
+		RevCommit c1 = commitFile("file1", "1", "master");
+		RevCommit c2 = commitFile("file2", "2", "master");
+
+		enableAndWriteCommitGraph();
+
+		// Subclass overriding 1-arg createCommit(AnyObjectId), retainBody =
+		// false: falls back to single-object parseAny without caching unparsed
+		// commits ahead of time
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader());
+				CustomRevWalk customRw = new CustomRevWalk(reader)) {
+			customRw.setRetainBody(false);
+			AsyncRevObjectQueue q = customRw
+					.parseAny(asList(c1.getId(), c2.getId()), true);
+			assertNull(customRw.lookupOrNull(c1));
+			assertNull(customRw.lookupOrNull(c2));
+			Map<ObjectId, RevObject> byId = new HashMap<>();
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					byId.put(o.getId(), o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertEquals(asList(c1.getId(), c2.getId()), reader.singleOpens);
+			assertTrue(reader.batchOpens.isEmpty());
+			assertEquals(2, customRw.getCachedBytesCalls);
+
+			RevObject obj1 = byId.get(c1.getId());
+			RevObject obj2 = byId.get(c2.getId());
+			assertTrue(obj1 instanceof CustomRevCommit);
+			assertTrue(obj2 instanceof CustomRevCommit);
+			assertParsedCommit(customRw, c1, (RevCommit) obj1,
+					Constants.COMMIT_GENERATION_UNKNOWN, false);
+			assertParsedCommit(customRw, c2, (RevCommit) obj2,
+					Constants.COMMIT_GENERATION_UNKNOWN, false);
+		}
+
+		// Subclass overriding 1-arg createCommit(AnyObjectId), retainBody =
+		// true
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader());
+				CustomRevWalk customRw = new CustomRevWalk(reader)) {
+			assertTrue(customRw.isRetainBody());
+			Map<ObjectId, RevObject> byId = new HashMap<>();
+			AsyncRevObjectQueue q = customRw
+					.parseAny(asList(c1.getId(), c2.getId()), true);
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					byId.put(o.getId(), o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertTrue(reader.singleOpens.isEmpty());
+			assertEquals(1, reader.batchOpens.size());
+			assertEquals(new HashSet<>(asList(c1.getId(), c2.getId())),
+					reader.batchOpens.get(0));
+			assertEquals(2, customRw.getCachedBytesCalls);
+
+			RevObject obj2 = byId.get(c2.getId());
+			assertTrue(obj2 instanceof CustomRevCommit);
+			assertParsedCommit(customRw, c2, (RevCommit) obj2,
+					Constants.COMMIT_GENERATION_UNKNOWN, true);
+		}
+
+		// Subclass overriding 2-arg createCommit(AnyObjectId, int), retainBody
+		// = false: resolves from commit-graph without opening reader
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader());
+				CustomGraphRevWalk graphRw = new CustomGraphRevWalk(reader)) {
+			graphRw.setRetainBody(false);
+			Map<ObjectId, RevObject> byId = new HashMap<>();
+			AsyncRevObjectQueue q = graphRw
+					.parseAny(asList(c1.getId(), c2.getId()), true);
+			try {
+				RevObject o;
+				while ((o = q.next()) != null) {
+					byId.put(o.getId(), o);
+				}
+			} finally {
+				q.release();
+			}
+
+			assertTrue(reader.singleOpens.isEmpty());
+			assertTrue(reader.batchOpens.isEmpty());
+			assertEquals(0, graphRw.getCachedBytesCalls);
+
+			RevObject obj1 = byId.get(c1.getId());
+			RevObject obj2 = byId.get(c2.getId());
+			assertTrue(obj1 instanceof CustomRevCommit);
+			assertTrue(obj2 instanceof CustomRevCommit);
+			assertParsedCommit(graphRw, c1, (RevCommit) obj1, 1, false);
+			assertParsedCommit(graphRw, c2, (RevCommit) obj2, 2, false);
+			assertEquals(1, ((RevCommit) obj2).getParentCount());
+			assertTrue(
+					((RevCommit) obj2).getParent(0) instanceof CustomRevCommit);
+		}
+	}
+
+	@Test
+	public void testParseAnyBatchShallowCommitInGraph() throws Exception {
+		RevCommit c1 = commit(commit());
+		branch(c1, "master");
+		enableAndWriteCommitGraph();
+		assertCommitCntInGraph(2);
+
+		db.getObjectDatabase().setShallowCommits(Collections.singleton(c1));
+
+		try (TrackingObjectReader reader = new TrackingObjectReader(
+				db.newObjectReader()); RevWalk walk = new RevWalk(reader)) {
+			walk.setRetainBody(false);
+			AsyncRevObjectQueue q = walk
+					.parseAny(Collections.singletonList(c1.getId()), true);
+			try {
+				RevCommit parsed = (RevCommit) q.next();
+				assertNotNull(parsed);
+				assertNull(q.next());
+				assertTrue(reader.singleOpens.isEmpty());
+				assertTrue(reader.batchOpens.isEmpty());
+				assertNull(parsed.getRawBuffer());
+				assertEquals(2, parsed.getGeneration());
+				assertEquals(0, parsed.getParentCount());
+				assertSame(parsed, walk.lookupOrNull(c1));
+			} finally {
+				q.release();
+			}
 		}
 	}
 
@@ -1423,6 +1710,49 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 						false, compare));
 	}
 
+	private static class TrackingObjectReader extends ObjectReader.Filter {
+		private final ObjectReader delegate;
+
+		final List<ObjectId> singleOpens = new ArrayList<>();
+
+		final List<Set<ObjectId>> batchOpens = new ArrayList<>();
+
+		TrackingObjectReader(ObjectReader delegate) {
+			this.delegate = delegate;
+		}
+
+		@Override
+		protected ObjectReader delegate() {
+			return delegate;
+		}
+
+		@Override
+		public ObjectLoader open(AnyObjectId objectId)
+				throws MissingObjectException, IOException {
+			singleOpens.add(objectId.copy());
+			return super.open(objectId);
+		}
+
+		@Override
+		public ObjectLoader open(AnyObjectId objectId, int typeHint)
+				throws MissingObjectException, IncorrectObjectTypeException,
+				IOException {
+			singleOpens.add(objectId.copy());
+			return super.open(objectId, typeHint);
+		}
+
+		@Override
+		public <T extends ObjectId> AsyncObjectLoaderQueue<T> open(
+				Iterable<T> objectIds, boolean reportMissing) {
+			Set<ObjectId> ids = new HashSet<>();
+			for (T id : objectIds) {
+				ids.add(id.copy());
+			}
+			batchOpens.add(ids);
+			return super.open(objectIds, reportMissing);
+		}
+	}
+
 	private static class CustomRevCommit extends RevCommit {
 		CustomRevCommit(AnyObjectId id) {
 			super(id);
@@ -1438,6 +1768,10 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 
 		CustomRevWalk(Repository repo) {
 			super(repo);
+		}
+
+		CustomRevWalk(ObjectReader reader) {
+			super(reader);
 		}
 
 		@Override
@@ -1459,6 +1793,10 @@ public class RevWalkCommitGraphTest extends AbstractRevWalkWithCommitGraphTest {
 
 		CustomGraphRevWalk(Repository repo) {
 			super(repo);
+		}
+
+		CustomGraphRevWalk(ObjectReader reader) {
+			super(reader);
 		}
 
 		@Override

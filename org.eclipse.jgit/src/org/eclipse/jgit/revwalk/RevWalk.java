@@ -1331,21 +1331,25 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 	public <T extends ObjectId> AsyncRevObjectQueue parseAny(
 			Iterable<T> objectIds, boolean reportMissing) {
 		List<T> need = new ArrayList<>();
-		List<RevObject> have = new ArrayList<>();
+		List<T> have = new ArrayList<>();
 		for (T id : objectIds) {
 			RevObject r = objects.get(id);
-			if (r != null && (r.flags & PARSED) != 0)
-				have.add(r);
-			else
+			if ((r != null && (r.flags & PARSED) != 0)
+					|| (!isRetainBody()
+							&& commitGraph().findGraphPosition(id) >= 0)) {
+				have.add(id);
+			} else {
 				need.add(id);
+			}
 		}
 
-		final Iterator<RevObject> objItr = have.iterator();
+		final Iterator<T> haveItr = have.iterator();
 		if (need.isEmpty()) {
 			return new AsyncRevObjectQueue() {
 				@Override
-				public RevObject next() {
-					return objItr.hasNext() ? objItr.next() : null;
+				public RevObject next()
+						throws MissingObjectException, IOException {
+					return haveItr.hasNext() ? parseAny(haveItr.next()) : null;
 				}
 
 				@Override
@@ -1365,8 +1369,9 @@ public class RevWalk implements Iterable<RevCommit>, AutoCloseable {
 			@Override
 			public RevObject next() throws MissingObjectException,
 					IncorrectObjectTypeException, IOException {
-				if (objItr.hasNext())
-					return objItr.next();
+				if (haveItr.hasNext()) {
+					return parseAny(haveItr.next());
+				}
 				if (!lItr.next())
 					return null;
 
