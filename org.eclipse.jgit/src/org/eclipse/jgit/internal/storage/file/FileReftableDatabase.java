@@ -83,7 +83,10 @@ public class FileReftableDatabase extends RefDatabase {
 				new File(fileRepository.getCommonDirectory(), Constants.REFTABLE),
 			() -> fileRepository.fireEvent(new RefsChangedEvent()),
 			() -> fileRepository.getConfig());
-		this.reftableDatabase = new ReftableDatabase() {
+		boolean allRefsCacheEnabled = repo.getConfig().getBoolean(
+				ConfigConstants.CONFIG_REFTABLE_SECTION,
+				ConfigConstants.CONFIG_KEY_CACHE_ALL_REFS, false);
+		this.reftableDatabase = new ReftableDatabase(allRefsCacheEnabled) {
 
 			@Override
 			public MergedReftable openMergedReftable() throws IOException {

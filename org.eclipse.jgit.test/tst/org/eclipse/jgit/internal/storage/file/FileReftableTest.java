@@ -47,6 +47,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.internal.storage.reftable.ReftableDatabase;
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -60,6 +61,7 @@ import org.eclipse.jgit.lib.ReflogEntry;
 import org.eclipse.jgit.lib.ReflogReader;
 import org.eclipse.jgit.lib.RepositoryCache;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.eclipse.jgit.test.resources.SampleDataRepositoryTestCase;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.util.FS;
@@ -839,6 +841,66 @@ public class FileReftableTest extends SampleDataRepositoryTestCase {
 		Ref e = db.exactRef("refs/heads/e");
 		Ref foo = db.exactRef("refs/tags/foo");
 		assertEquals(e.getObjectId(), foo.getObjectId());
+	}
+
+	@Test
+	public void testCacheAllRefsDisabledByDefault() throws Exception {
+		RefDatabase refDb = db.getRefDatabase();
+		assertNotSame(refDb.getRefs(), refDb.getRefs());
+	}
+
+	@Test
+	public void testCacheAllRefs() throws Exception {
+		enableCacheAllRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Ref> refs = refDb.getRefs();
+			assertEquals(db.getRefDatabase().getRefs().size(), refs.size());
+			assertSame(refs, refDb.getRefs());
+			assertNotSame(refDb.getRefsByPrefix(Constants.R_HEADS),
+					refDb.getRefsByPrefix(Constants.R_HEADS));
+		}
+	}
+
+	@Test
+	public void testCacheAllRefsInvalidatedByUpdate() throws Exception {
+		enableCacheAllRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Ref> before = refDb.getRefs();
+			RefUpdate u = refDb.newUpdate("refs/heads/cached", false);
+			u.setNewObjectId(ObjectId.fromString(bCommit));
+			assertEquals(Result.NEW, u.update());
+			List<Ref> after = refDb.getRefs();
+			assertEquals(before.size() + 1, after.size());
+			checkContainsRef(after, refDb.exactRef("refs/heads/cached"));
+		}
+	}
+
+	@Test
+	public void testCacheAllRefsInvalidatedByExternalUpdate()
+			throws Exception {
+		enableCacheAllRefs();
+		try (FileRepository repo1 = new FileRepository(db.getDirectory());
+				FileRepository repo2 = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo1.getRefDatabase();
+			((FileReftableDatabase) refDb).setAutoRefresh(true);
+			List<Ref> before = refDb.getRefs();
+			RefUpdate u = repo2.getRefDatabase().newUpdate("refs/heads/cached",
+					false);
+			u.setNewObjectId(ObjectId.fromString(bCommit));
+			assertEquals(Result.NEW, u.update());
+			List<Ref> after = refDb.getRefs();
+			assertEquals(before.size() + 1, after.size());
+			checkContainsRef(after, refDb.exactRef("refs/heads/cached"));
+		}
+	}
+
+	private void enableCacheAllRefs() throws IOException {
+		FileBasedConfig cfg = db.getConfig();
+		cfg.setBoolean(ConfigConstants.CONFIG_REFTABLE_SECTION, null,
+				ConfigConstants.CONFIG_KEY_CACHE_ALL_REFS, true);
+		cfg.save();
 	}
 
 	private String toString(TemporaryBuffer b) throws IOException {

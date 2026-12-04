@@ -176,6 +176,7 @@ existing repository's format is rejected.
 |  option | default | git option | description |
 |---------|---------|------------|-------------|
 | `reftable.autoRefresh` | `false` | &#x20DE; | Whether to auto-refresh the reftable stack if it is out of date. |
+| `reftable.cacheAllRefs` | `false` | &#x20DE; | Whether to keep the list of all refs in memory until the reftable stack changes. Speeds up repeated reads of all refs at the cost of heap. |
 
 
 ## __repack__ options

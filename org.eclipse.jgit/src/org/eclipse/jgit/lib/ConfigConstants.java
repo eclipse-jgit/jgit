@@ -1151,6 +1151,13 @@ public final class ConfigConstants {
 	public static final String CONFIG_KEY_AUTOREFRESH = "autorefresh";
 
 	/**
+	 * The "cacheAllRefs" key
+	 *
+	 * @since 8.0
+	 */
+	public static final String CONFIG_KEY_CACHE_ALL_REFS = "cacheAllRefs";
+
+	/**
 	 * The "multiPackIndex" key
 	 *
 	 * @since 7.5
