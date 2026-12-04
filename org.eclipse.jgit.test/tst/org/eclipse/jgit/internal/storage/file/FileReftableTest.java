@@ -21,6 +21,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
@@ -47,6 +48,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.internal.storage.reftable.ReftableDatabase;
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -60,6 +62,7 @@ import org.eclipse.jgit.lib.ReflogEntry;
 import org.eclipse.jgit.lib.ReflogReader;
 import org.eclipse.jgit.lib.RepositoryCache;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.eclipse.jgit.test.resources.SampleDataRepositoryTestCase;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.util.FS;
@@ -839,6 +842,225 @@ public class FileReftableTest extends SampleDataRepositoryTestCase {
 		Ref e = db.exactRef("refs/heads/e");
 		Ref foo = db.exactRef("refs/tags/foo");
 		assertEquals(e.getObjectId(), foo.getObjectId());
+	}
+
+	@Test
+	public void testCacheMergedRefsDisabledByDefault() throws Exception {
+		RefDatabase refDb = db.getRefDatabase();
+		assertNotSame(refDb.getRefs(), refDb.getRefs());
+		assertNotSame(refDb.getRefsByPrefix(RefDatabase.ALL),
+				refDb.getRefsByPrefix(RefDatabase.ALL));
+	}
+
+	@Test
+	public void testCacheMergedRefs() throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Ref> refs = refDb.getRefs();
+			assertEquals(db.getRefDatabase().getRefs().size(), refs.size());
+			assertSame(refs, refDb.getRefs());
+			assertSame(refs, refDb.getRefsByPrefix(RefDatabase.ALL));
+			assertThrows(UnsupportedOperationException.class, refs::clear);
+
+			List<Ref> heads = refDb.getRefsByPrefix(Constants.R_HEADS);
+			assertNotSame(refs, heads);
+			assertNotSame(heads, refDb.getRefsByPrefix(Constants.R_HEADS));
+			assertTrue(heads.size() < refs.size());
+			for (Ref r : heads) {
+				assertTrue(r.getName().startsWith(Constants.R_HEADS));
+			}
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsInvalidatedByUpdate() throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Ref> before = refDb.getRefs();
+			RefUpdate u = refDb.newUpdate("refs/heads/cached", false);
+			u.setNewObjectId(ObjectId.fromString(bCommit));
+			assertEquals(Result.NEW, u.update());
+
+			List<Ref> after = refDb.getRefs();
+			assertNotSame(before, after);
+			assertSame(after, refDb.getRefs());
+			assertEquals(before.size() + 1, after.size());
+			checkContainsRef(after, refDb.exactRef("refs/heads/cached"));
+
+			RefUpdate del = refDb.newUpdate("refs/heads/cached", false);
+			del.setForceUpdate(true);
+			assertEquals(FORCED, del.delete());
+
+			List<Ref> afterDelete = refDb.getRefs();
+			assertNotSame(after, afterDelete);
+			assertSame(afterDelete, refDb.getRefs());
+			assertEquals(before.size(), afterDelete.size());
+			assertTrue(afterDelete.stream()
+					.noneMatch(r -> r.getName().equals("refs/heads/cached")));
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsInvalidatedByClearCache() throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			FileReftableDatabase refDb = (FileReftableDatabase) repo
+					.getRefDatabase();
+			List<Ref> before = refDb.getRefs();
+			refDb.getReftableDatabase().clearCache();
+
+			List<Ref> after = refDb.getRefs();
+			assertNotSame(before, after);
+			assertSame(after, refDb.getRefs());
+			assertEquals(before.size(), after.size());
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsInvalidatedByExternalUpdate()
+			throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo1 = new FileRepository(db.getDirectory());
+				FileRepository repo2 = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo1.getRefDatabase();
+			((FileReftableDatabase) refDb).setAutoRefresh(true);
+			List<Ref> before = refDb.getRefs();
+			assertSame(before, refDb.getRefs());
+
+			RefUpdate u = repo2.getRefDatabase().newUpdate("refs/heads/cached",
+					false);
+			u.setNewObjectId(ObjectId.fromString(bCommit));
+			assertEquals(Result.NEW, u.update());
+
+			List<Ref> after = refDb.getRefs();
+			assertNotSame(before, after);
+			assertSame(after, refDb.getRefs());
+			assertEquals(before.size() + 1, after.size());
+			checkContainsRef(after, refDb.exactRef("refs/heads/cached"));
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsConcurrentColdReaders() throws Exception {
+		enableCacheMergedRefs();
+		int readers = 8;
+		CyclicBarrier barrier = new CyclicBarrier(readers);
+		ExecutorService pool = Executors.newFixedThreadPool(readers);
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Future<List<Ref>>> results = new ArrayList<>();
+			for (int i = 0; i < readers; i++) {
+				results.add(pool.submit(() -> {
+					barrier.await(10, TimeUnit.SECONDS);
+					return refDb.getRefs();
+				}));
+			}
+
+			List<Ref> first = results.get(0).get(10, TimeUnit.SECONDS);
+			assertEquals(db.getRefDatabase().getRefs().size(), first.size());
+			for (Future<List<Ref>> result : results.subList(1, readers)) {
+				assertSame(first, result.get(10, TimeUnit.SECONDS));
+			}
+			assertSame(first, refDb.getRefs());
+		} finally {
+			pool.shutdownNow();
+			pool.awaitTermination(10, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsWarmReadWhileLocked() throws Exception {
+		enableCacheMergedRefs();
+		ExecutorService pool = Executors.newSingleThreadExecutor();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			FileReftableDatabase refDb = (FileReftableDatabase) repo
+					.getRefDatabase();
+			List<Ref> refs = refDb.getRefs();
+
+			ReentrantLock lock = refDb.getReftableDatabase().getLock();
+			lock.lock();
+			try {
+				// The reader must be another thread; ReentrantLock would let
+				// this thread through even if hits took the lock.
+				Future<List<Ref>> read = pool.submit(() -> refDb.getRefs());
+				assertSame(refs, read.get(10, TimeUnit.SECONDS));
+			} finally {
+				lock.unlock();
+			}
+		} finally {
+			pool.shutdownNow();
+			pool.awaitTermination(10, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsInvalidatedByCompaction() throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			FileReftableDatabase refDb = (FileReftableDatabase) repo
+					.getRefDatabase();
+			RefUpdate u = refDb.newUpdate("refs/heads/cached", false);
+			u.setNewObjectId(ObjectId.fromString(bCommit));
+			assertEquals(Result.NEW, u.update());
+			List<Ref> before = refDb.getRefs();
+
+			File tableDir = new File(db.getDirectory(), Constants.REFTABLE);
+			assertTrue(tableDir.listFiles().length > 2);
+			refDb.compactFully();
+			assertEquals(2, tableDir.listFiles().length);
+
+			List<Ref> after = refDb.getRefs();
+			assertNotSame(before, after);
+			assertSame(after, refDb.getRefs());
+			assertEquals(before.size(), after.size());
+			for (Ref r : before) {
+				checkContainsRef(after, r);
+			}
+		}
+	}
+
+	@Test
+	public void testCacheMergedRefsSymbolicRefUpdate() throws Exception {
+		enableCacheMergedRefs();
+		try (FileRepository repo = new FileRepository(db.getDirectory())) {
+			RefDatabase refDb = repo.getRefDatabase();
+			List<Ref> before = refDb.getRefs();
+			Ref headBefore = findRef(before, Constants.HEAD);
+			assertTrue(headBefore.isSymbolic());
+			assertEquals("refs/heads/master",
+					headBefore.getTarget().getName());
+
+			assertEquals(FORCED,
+					repo.updateRef(Constants.HEAD).link("refs/heads/b"));
+
+			List<Ref> after = refDb.getRefs();
+			assertNotSame(before, after);
+			Ref headAfter = findRef(after, Constants.HEAD);
+			assertTrue(headAfter.isSymbolic());
+			assertEquals("refs/heads/b", headAfter.getTarget().getName());
+			assertEquals(bCommit, headAfter.getObjectId().getName());
+
+			assertEquals("refs/heads/master",
+					findRef(before, Constants.HEAD).getTarget().getName());
+		}
+	}
+
+	private static Ref findRef(List<Ref> refs, String name) {
+		for (Ref r : refs) {
+			if (r.getName().equals(name)) {
+				return r;
+			}
+		}
+		throw new AssertionError("list " + refs + " does not contain " + name);
+	}
+
+	private void enableCacheMergedRefs() throws IOException {
+		FileBasedConfig cfg = db.getConfig();
+		cfg.setBoolean(ConfigConstants.CONFIG_REFTABLE_SECTION, null,
+				ConfigConstants.CONFIG_KEY_CACHE_MERGED_REFS, true);
+		cfg.save();
 	}
 
 	private String toString(TemporaryBuffer b) throws IOException {
