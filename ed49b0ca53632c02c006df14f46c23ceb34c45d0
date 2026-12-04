@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "34a8210f_fbdae1ae",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/reftable/ReftableDatabase.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 63,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-04T20:46:04Z",
+      "side": 1,
+      "message": "The issue was found in the file-based implementation of the ref-table. Google has been running ref-table for several years, and they didn\u0027t see this issue.\n\nI believe this logic should be moved into `FileReftableDatabase`.",
+      "range": {
+        "startLine": 43,
+        "startChar": 0,
+        "endLine": 63,
+        "endChar": 2
+      },
+      "revId": "ed49b0ca53632c02c006df14f46c23ceb34c45d0",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
