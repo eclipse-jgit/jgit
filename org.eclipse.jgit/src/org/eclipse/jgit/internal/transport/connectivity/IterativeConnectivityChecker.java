@@ -12,7 +12,6 @@ package org.eclipse.jgit.internal.transport.connectivity;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +20,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.internal.storage.commitgraph.CommitGraph;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -42,6 +42,8 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 	private final ConnectivityChecker delegate;
 
 	private Set<ObjectId> forcedHaves = Collections.emptySet();
+
+	private int maxParentsToCheckWithCommitGraph = MAXIMUM_PARENTS_TO_CHECK;
 
 	/**
 	 * @param delegate
@@ -108,47 +110,96 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 		this.forcedHaves = Collections.unmodifiableSet(forcedHaves);
 	}
 
-	private static Set<ObjectId> extractAdvertisedParentCommits(
-			Set<ObjectId> newRefs, Set<ObjectId> advertisedHaves, RevWalk rw)
+	/**
+	 * Sets the maximum number of ancestor commits to check per new ref when a
+	 * commit-graph is present.
+	 *
+	 * @param maxParentsToCheckWithCommitGraph
+	 *            maximum number of ancestor commits to check when a
+	 *            commit-graph is present; must be non-negative.
+	 */
+	public void setMaxParentsToCheckWithCommitGraph(
+			int maxParentsToCheckWithCommitGraph) {
+		if (maxParentsToCheckWithCommitGraph < 0) {
+			throw new IllegalArgumentException(
+					"maxParentsToCheckWithCommitGraph must be non-negative: " //$NON-NLS-1$
+							+ maxParentsToCheckWithCommitGraph);
+		}
+		this.maxParentsToCheckWithCommitGraph = maxParentsToCheckWithCommitGraph;
+	}
+
+	private Set<ObjectId> extractAdvertisedParentCommits(Set<ObjectId> newRefs,
+			Set<ObjectId> advertisedHaves, RevWalk rw)
 			throws MissingObjectException, IOException {
+		CommitGraph commitGraph = getCommitGraph(rw);
 		Set<ObjectId> advertisedParents = new HashSet<>();
 		for (ObjectId newRef : newRefs) {
 			RevObject object = rw.parseAny(newRef);
 			if (object instanceof RevCommit) {
-				int numberOfParentsToCheck = 0;
-				Set<RevCommit> visited = new HashSet<>();
-				visited.add((RevCommit) object);
-				Queue<RevCommit> parents = new ArrayDeque<>(
-						MAXIMUM_PARENTS_TO_CHECK);
-				parents.addAll(parseParents(((RevCommit) object).getParents(),
-						rw, visited));
-				// Looking through a chain of ancestors handles the case where a
-				// series of commits is sent in a single push for a new branch.
-				while (!parents.isEmpty()) {
-					RevCommit parentCommit = parents.poll();
-					if (advertisedHaves.contains(parentCommit.getId())) {
-						advertisedParents.add(parentCommit.getId());
-					} else if (numberOfParentsToCheck < MAXIMUM_PARENTS_TO_CHECK) {
-						List<RevCommit> grandParents = parseParents(
-								parentCommit.getParents(), rw, visited);
-						numberOfParentsToCheck += grandParents.size();
-						parents.addAll(grandParents);
-					}
-				}
+				collectAdvertisedParents((RevCommit) object, advertisedHaves,
+						rw, commitGraph, advertisedParents);
 			}
 		}
 		return advertisedParents;
 	}
 
-	private static List<RevCommit> parseParents(RevCommit[] parents, RevWalk rw,
-			Set<RevCommit> visited) throws MissingObjectException, IOException {
-		List<RevCommit> parsed = new ArrayList<>(parents.length);
-		for (RevCommit commit : parents) {
-			if (visited.add(commit)) {
-				rw.parseHeaders(commit);
-				parsed.add(commit);
+	private void collectAdvertisedParents(RevCommit tip,
+			Set<ObjectId> advertisedHaves, RevWalk rw, CommitGraph commitGraph,
+			Set<ObjectId> advertisedParents)
+			throws MissingObjectException, IOException {
+		int maxParents = commitGraph.getCommitCnt() > 0
+				? maxParentsToCheckWithCommitGraph
+				: MAXIMUM_PARENTS_TO_CHECK;
+		int maxNonGraphParents = Math.min(MAXIMUM_PARENTS_TO_CHECK, maxParents);
+		int numberOfParentsToCheck = 0;
+		int nonGraphParentsChecked = 0;
+		Set<RevCommit> visited = new HashSet<>();
+		visited.add(tip);
+		Queue<RevCommit> parents = new ArrayDeque<>(MAXIMUM_PARENTS_TO_CHECK);
+		parents.add(tip);
+		// Looking through a chain of ancestors handles the case where a
+		// series of commits is sent in a single push for a new branch.
+		while (!parents.isEmpty()) {
+			RevCommit commit = parents.poll();
+			if (advertisedHaves.contains(commit.getId())) {
+				advertisedParents.add(commit.getId());
+				continue;
+			}
+			if (numberOfParentsToCheck >= maxParents) {
+				continue;
+			}
+			for (RevCommit parent : commit.getParents()) {
+				if (numberOfParentsToCheck >= maxParents) {
+					break;
+				}
+				if (!visited.add(parent)) {
+					continue;
+				}
+				boolean inCommitGraph = commitGraph
+						.findGraphPosition(parent) >= 0;
+				if (!inCommitGraph
+						&& nonGraphParentsChecked >= maxNonGraphParents) {
+					continue;
+				}
+				numberOfParentsToCheck++;
+				if (!inCommitGraph) {
+					nonGraphParentsChecked++;
+				}
+				rw.parseHeaders(parent);
+				parents.add(parent);
 			}
 		}
-		return parsed;
+	}
+
+	private CommitGraph getCommitGraph(RevWalk rw) {
+		if (maxParentsToCheckWithCommitGraph == MAXIMUM_PARENTS_TO_CHECK) {
+			return CommitGraph.EMPTY;
+		}
+		try {
+			return rw.getObjectReader().getCommitGraph()
+					.orElse(CommitGraph.EMPTY);
+		} catch (IOException e) {
+			return CommitGraph.EMPTY;
+		}
 	}
 }
