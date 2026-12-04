@@ -364,7 +364,7 @@ public class PullCommand extends TransportCommand<PullCommand, PullResult> {
 			RebaseCommand rebase = new RebaseCommand(repo);
 			RebaseResult rebaseRes = rebase.setUpstream(commitToMerge)
 					.setProgressMonitor(monitor)
-					.setUpstreamName(upstreamName)
+					.setNewBaseName(upstreamName)
 					.setOperation(Operation.BEGIN)
 					.setStrategy(strategy)
 					.setContentMergeStrategy(contentStrategy)

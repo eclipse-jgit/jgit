@@ -196,7 +196,7 @@ public class PullCommandWithRebaseTest extends RepositoryTestCase {
 
 		assertFalse(res.getFetchResult().getTrackingRefUpdates().isEmpty());
 		assertEquals(Status.STOPPED, res.getRebaseResult().getStatus());
-		String result = "<<<<<<< Upstream, based on branch 'master' of "
+		String result = "<<<<<<< Onto branch 'master' of "
 				+ remoteUri
 				+ "\nSource change\n=======\nTarget change\n>>>>>>> 42453fd Target change in local\n";
 		assertFileContentsEqual(targetFile, result);
@@ -242,7 +242,7 @@ public class PullCommandWithRebaseTest extends RepositoryTestCase {
 
 		assertNull(res.getFetchResult());
 		assertEquals(Status.STOPPED, res.getRebaseResult().getStatus());
-		String result = "<<<<<<< Upstream, based on branch 'master' of local repository\n"
+		String result = "<<<<<<< Onto branch 'master' of local repository\n"
 				+ "Master change\n=======\nSlave change\n>>>>>>> 4049c9e Source change in based on master\n";
 		assertFileContentsEqual(targetFile, result);
 		assertEquals(RepositoryState.REBASING_MERGE, target

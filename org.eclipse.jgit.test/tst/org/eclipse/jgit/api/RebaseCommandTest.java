@@ -18,6 +18,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
@@ -52,6 +54,7 @@ import org.eclipse.jgit.events.ChangeRecorder;
 import org.eclipse.jgit.events.ListenerHandle;
 import org.eclipse.jgit.junit.RepositoryTestCase;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
+import org.eclipse.jgit.lib.AnyObjectId;
 import org.eclipse.jgit.lib.CommitConfig.CleanupMode;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -366,7 +369,7 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		RebaseResult res = git.rebase().setUpstream("refs/heads/orphan").call();
 		assertEquals(Status.STOPPED, res.getStatus());
 		assertEquals(first, res.getCurrentCommit());
-		checkFile(file1, "<<<<<<< Upstream, based on orphan\n"
+		checkFile(file1, "<<<<<<< Onto orphan\n"
 				+ "something else\n"
 				+ "=======\n"
 				+ "file1\n"
@@ -404,7 +407,7 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		assertEquals(Status.STOPPED, res.getStatus());
 		assertEquals(first, res.getCurrentCommit());
 		checkFile(file1,
-				"<<<<<<< Upstream, based on orphan\n" + "something else\n"
+				"<<<<<<< Onto orphan\n" + "something else\n"
 						+ "||||||| BASE\n" + "=======\n" + "file1\n"
 						+ ">>>>>>> "
 						+ first.abbreviate(7).name() + " Add file\n");
@@ -1030,7 +1033,7 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		assertEquals(Status.STOPPED, res.getStatus());
 		assertEquals(conflicting, res.getCurrentCommit());
 		checkFile(FILE1,
-				"<<<<<<< Upstream, based on master\n1master\n=======\n1topic",
+				"<<<<<<< Onto master\n1master\n=======\n1topic",
 				">>>>>>> e0d1dea change file1 in topic\n2\n3\ntopic4");
 
 		assertEquals(RepositoryState.REBASING_MERGE, db
@@ -1094,7 +1097,7 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		assertEquals(Status.STOPPED, res.getStatus());
 		assertEquals(conflicting, res.getCurrentCommit());
 		checkFile(FILE1,
-				"<<<<<<< Upstream, based on master\n1master\n=======\n1topic",
+				"<<<<<<< Onto master\n1master\n=======\n1topic",
 				">>>>>>> e0d1dea change file1 in topic\n2\n3\ntopic4");
 
 		assertEquals(RepositoryState.REBASING_MERGE,
@@ -1458,7 +1461,7 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		// TODO is this correct? It is what the command line returns
 		checkFile(
 				FILE1,
-				"1master\n2\n<<<<<<< Upstream, based on master\n3master\n=======\n3topic",
+				"1master\n2\n<<<<<<< Onto master\n3master\n=======\n3topic",
 				">>>>>>> 5afc8df change file1 in topic again\n4\n5topic");
 		assertEquals(Status.STOPPED, res.getStatus());
 	}
@@ -3784,6 +3787,459 @@ public class RebaseCommandTest extends RepositoryTestCase {
 		Iterator<RevCommit> logIterator = git.log().all().call().iterator();
 		String actualCommitMsg = logIterator.next().getFullMessage();
 		assertEquals("commit2\n#commit3\n;commit5", actualCommitMsg);
+	}
+
+	/**
+	 * Transplanting a topic branch onto a new base.
+	 * <p>
+	 *
+	 * <pre>
+	 * master1---master2  (master) (onto)
+	 *     \
+	 *      next1---next2  (next)  (upstream)
+	 *          \
+	 *           topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 * <p>
+	 *
+	 * Should create:
+	 * <p>
+	 *
+	 * <pre>
+	 *
+	 * master1---master2  (master)---topic1'---topic2'  (HEAD -> topic)
+	 *     \
+	 *      next1---next2  (next)
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOnto() throws Exception {
+		OntoTips tips = createOntoRepository();
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(tips.next())
+				.setNewBase(tips.master()).call();
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		try (RevWalk walk = new RevWalk(db)) {
+			walk.setRetainBody(true);
+			walk.markStart(walk.lookupCommit(db.resolve("topic")));
+			walk.markUninteresting(walk.lookupCommit(db.resolve("master")));
+
+			List<RevCommit> masterToTopic = new ArrayList<>();
+
+			for (RevCommit commit : walk) {
+				masterToTopic.add(commit);
+			}
+
+			Collections.reverse(masterToTopic);
+
+			assertEquals(2, masterToTopic.size());
+			assertDerivedFrom(masterToTopic.get(0),
+					walk.parseCommit(tips.topic().getParent(0)));
+			assertDerivedFrom(masterToTopic.get(1),
+					walk.parseCommit(tips.topic()));
+		}
+	}
+
+	/**
+	 * <pre>
+	 * (upstream)
+	 *  master1---master2---merge  (master)
+	 *       \              /
+	 *      topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 * <p>
+	 *
+	 * Should effectively fast-forward the topic branch by resetting to the new
+	 * base first. Re-applying the topic commits then creates net-zero changes,
+	 * which are not committed by CherryPickCommand:
+	 * <p>
+	 *
+	 * <pre>
+	 * master1---master2---merge  (HEAD -> topic, master)
+	 *      \              /
+	 *     topic1---topic2
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOntoAlreadyMerged() throws Exception {
+		RevCommit master1 = writeFileAndCommit(FILE1, "master1", "file1");
+		writeFileAndCommit(FILE1, "master2", "modified file1");
+
+		createBranch(master1, "refs/heads/topic");
+		checkoutBranch("refs/heads/topic");
+
+		writeFileAndCommit(FILE2, "topic1", "file2");
+		writeFileAndCommit(FILE3, "topic2", "file3");
+
+		checkoutBranch("refs/heads/master");
+		MergeResult mergeResult = git.merge()
+				.include(db.exactRef("/refs/heads/topic")).call();
+		assertSame(MergeResult.MergeStatus.MERGED,
+				mergeResult.getMergeStatus());
+		checkoutBranch("refs/heads/topic");
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(master1)
+				.setNewBase("master").call();
+
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		assertEquals(mergeResult.getNewHead(), db.resolve("topic"));
+	}
+
+	/**
+	 * <pre>
+	 * (upstream)
+	 *  master1---master2---merge---revert  (master)
+	 *       \              /
+	 *      topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 * <p>
+	 *
+	 * In contrast to the previous test, the cherry-picks produce diffs (since
+	 * the merge was reverted), so the rebase should replay the topic commits
+	 * onto the new base:
+	 * <p>
+	 *
+	 * <pre>
+	 *  master1---master2---merge---revert  (master)---topic1'---topic2'  (HEAD -> topic)
+	 *       \              /
+	 *      topic1---topic2
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOntoMergedAndReverted() throws Exception {
+		RevCommit master1 = writeFileAndCommit(FILE1, "master1", "file1");
+		writeFileAndCommit(FILE1, "master2", "modified file1");
+
+		createBranch(master1, "refs/heads/topic");
+		checkoutBranch("refs/heads/topic");
+
+		RevCommit topic1 = writeFileAndCommit(FILE2, "topic1", "file2");
+		RevCommit topic2 = writeFileAndCommit(FILE2, "topic2",
+				"modified file2");
+
+		checkoutBranch("refs/heads/master");
+		MergeResult mergeResult = git.merge()
+				.include(db.exactRef("/refs/heads/topic")).call();
+		assertSame(MergeResult.MergeStatus.MERGED,
+				mergeResult.getMergeStatus());
+		git.rm().addFilepattern(FILE2).call();
+		git.commit().setMessage("revert merge").call();
+		checkoutBranch("refs/heads/topic");
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(master1)
+				.setNewBase("master").call();
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		try (RevWalk walk = new RevWalk(db)) {
+			walk.setRetainBody(true);
+			walk.markStart(walk.lookupCommit(db.resolve("topic")));
+			walk.markUninteresting(walk.lookupCommit(db.resolve("master")));
+
+			List<RevCommit> masterToTopic = new ArrayList<>();
+
+			for (RevCommit commit : walk) {
+				masterToTopic.add(commit);
+			}
+
+			Collections.reverse(masterToTopic);
+
+			assertEquals(2, masterToTopic.size());
+			assertDerivedFrom(masterToTopic.get(0), walk.parseCommit(topic1));
+			assertDerivedFrom(masterToTopic.get(1), walk.parseCommit(topic2));
+		}
+	}
+
+	/**
+	 * <pre>
+	 * next1 (onto)---next2  (upstream)
+	 *    \
+	 *    topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOntoUpToDate() throws Exception {
+		OntoTips tips = createOntoRepository();
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(tips.next())
+				.setNewBase(tips.next().getParent(0)).call();
+		assertSame(RebaseResult.Status.UP_TO_DATE, rebaseResult.getStatus());
+		assertEquals(tips.topic(), db.resolve("topic"));
+	}
+
+	/**
+	 * The new base and the upstream are both reachable from {@code HEAD}, but
+	 * the new base is not the merge base of {@code HEAD} and the upstream, so
+	 * the rebase is not up to date. Only the commits on {@code topic} that are
+	 * not reachable from the upstream are rebased onto the new base.
+	 *
+	 * <pre>
+	 * master1---master2  (master) (onto)
+	 *     \          \
+	 *      next1----merge---next2  (next) (upstream)
+	 *                         \
+	 *                        topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 * <p>
+	 *
+	 * Should create:
+	 * <p>
+	 *
+	 * <pre>
+	 * master1---master2  (master)---topic1'---topic2'  (HEAD -> topic)
+	 *     \          \
+	 *      next1----merge--next2  (next)
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOntoBothReachableNotUpToDate() throws Exception {
+		RevCommit master1 = writeFileAndCommit(FILE1, "master1", "file1");
+
+		createBranch(master1, "refs/heads/next");
+		checkoutBranch("refs/heads/next");
+		RevCommit next1 = writeFileAndCommit(FILE2, "next1", "file2");
+
+		checkoutBranch("refs/heads/master");
+		RevCommit master2 = writeFileAndCommit(FILE1, "master2",
+				"modified file1");
+
+		checkoutBranch("refs/heads/next");
+		MergeResult mergeResult = git.merge().include(master2).call();
+		assertEquals(MergeStatus.MERGED, mergeResult.getMergeStatus());
+		RevCommit next2 = writeFileAndCommit(FILE2, "next2", "modified file2");
+
+		createBranch(next2, "refs/heads/topic");
+		checkoutBranch("refs/heads/topic");
+		RevCommit topic1 = writeFileAndCommit(FILE3, "topic1", "file3");
+		RevCommit topic2 = writeFileAndCommit(FILE3, "topic2",
+				"modified file3");
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(next2)
+				.setNewBase(master2).call();
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		try (RevWalk walk = new RevWalk(db)) {
+			RevCommit topicTip = walk.parseCommit(db.resolve("topic"));
+			assertFalse(walk.isMergedInto(walk.parseCommit(next1), topicTip));
+			assertFalse(walk.isMergedInto(walk.parseCommit(next2), topicTip));
+
+			walk.reset();
+			walk.markStart(topicTip);
+			walk.markUninteresting(walk.parseCommit(master2));
+
+			List<RevCommit> masterToTopic = new ArrayList<>();
+
+			for (RevCommit commit : walk) {
+				masterToTopic.add(commit);
+			}
+
+			Collections.reverse(masterToTopic);
+
+			assertEquals(2, masterToTopic.size());
+			assertDerivedFrom(masterToTopic.get(0), walk.parseCommit(topic1));
+			assertDerivedFrom(masterToTopic.get(1), walk.parseCommit(topic2));
+		}
+
+		assertFalse(new File(db.getWorkTree(), FILE2).exists());
+	}
+
+	/**
+	 * Like CGit, we give up on trying to fast-forward when the merge base of
+	 * {@code HEAD} and {@code upstream} is not unique.
+	 *
+	 * <pre>
+	 *      (onto)
+	 * base---L1---LM---T1  (HEAD -> left)
+	 *    \     \  /
+	 *     \     \/
+	 *      \    /\
+	 *       \  /  \
+	 *        R1----RM  (right)
+	 *           (upstream)
+	 * </pre>
+	 * <p>
+	 *
+	 * Should create:
+	 * <p>
+	 *
+	 * <pre>
+	 * base---L1---T1'  (HEAD -> left)
+	 * </pre>
+	 *
+	 * The merge commit {@code LM} is dropped, since merges are not preserved.
+	 */
+	@Test
+	public void testRebaseOntoCrissCrossMerge() throws Exception {
+		RevCommit base = writeFileAndCommit(FILE1, "base", "file1");
+
+		createBranch(base, "refs/heads/left");
+		createBranch(base, "refs/heads/right");
+
+		checkoutBranch("refs/heads/left");
+		RevCommit left1 = writeFileAndCommit(FILE2, "L1", "file2");
+
+		checkoutBranch("refs/heads/right");
+		RevCommit right1 = writeFileAndCommit(FILE3, "R1", "file3");
+		MergeResult rightMerge = git.merge().include(left1).call();
+		assertEquals(MergeStatus.MERGED, rightMerge.getMergeStatus());
+
+		checkoutBranch("refs/heads/left");
+		MergeResult leftMerge = git.merge().include(right1).call();
+		assertEquals(MergeStatus.MERGED, leftMerge.getMergeStatus());
+		writeFileAndCommit("file4", "T1", "file4");
+
+		RebaseResult rebaseResult = git.rebase()
+				.setUpstream(rightMerge.getNewHead()).setNewBase(left1).call();
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		RevCommit leftTip = db.parseCommit(db.resolve("left"));
+		assertEquals("T1", leftTip.getShortMessage());
+		assertEquals(1, leftTip.getParentCount());
+		assertEquals(left1, leftTip.getParent(0));
+
+		assertFalse(new File(db.getWorkTree(), FILE3).exists());
+	}
+
+	/**
+	 * The upstream shares no history with HEAD, so HEAD and the upstream have
+	 * no merge base and the whole history of HEAD is written to the to-do list.
+	 *
+	 * <pre>
+	 * master1 (onto)---master2  (HEAD -> master)
+	 *
+	 * orphan1  (orphan) (upstream)
+	 * </pre>
+	 *
+	 * After resetting to {@code master1}, the first pick is a no-op since
+	 * {@code master1} is picked onto itself, which is produces a net-zero diff
+	 * and no commit. The second pick is a fast-forward, because {@code master2}
+	 * is a direct descendant of {@code master1}
+	 */
+	@Test
+	public void testRebaseOntoNoMergeBase() throws Exception {
+		RevCommit master1 = writeFileAndCommit(FILE1, "master1", "file1");
+		RevCommit master2 = writeFileAndCommit(FILE2, "master2", "file2");
+
+		git.checkout().setOrphan(true).setName("orphan").call();
+		git.rm().addFilepattern(FILE1).addFilepattern(FILE2).call();
+		RevCommit orphan1 = writeFileAndCommit(FILE3, "orphan1", "file3");
+
+		checkoutBranch("refs/heads/master");
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(orphan1)
+				.setNewBase(master1).call();
+		assertSame(RebaseResult.Status.FAST_FORWARD, rebaseResult.getStatus());
+
+		try (RevWalk walk = new RevWalk(db)) {
+			RevCommit masterTip = walk.parseCommit(db.resolve("master"));
+			assertTrue(AnyObjectId.isEqual(master2, masterTip));
+
+			assertTrue(walk.isMergedInto(walk.parseCommit(master1), masterTip));
+			assertFalse(walk.isMergedInto(walk.parseCommit(orphan1),
+					masterTip));
+		}
+	}
+
+	/**
+	 * <pre>
+	 * master1---master2  (master) (onto)
+	 *     \
+	 *      next1---next2  (next) (upstream)
+	 *          \
+	 *           topic1---topic2---merge  (HEAD -> topic)
+	 *              \             /
+	 *               side1-------  (side)
+	 * </pre>
+	 * <p>
+	 *
+	 * Should create:
+	 * <p>
+	 *
+	 * <pre>
+	 * master1---master2  (master)---topic1'---topic2'---merge'  (HEAD -> topic)
+	 *                                   \               /
+	 *                                    side1'---------
+	 * </pre>
+	 */
+	@Test
+	public void testRebaseOntoPreservingMerges() throws Exception {
+		OntoTips tips = createOntoRepository();
+		RevCommit topic1 = tips.topic().getParent(0);
+
+		createBranch(topic1, "refs/heads/side");
+		checkoutBranch("refs/heads/side");
+		RevCommit side1 = writeFileAndCommit("file4", "side1", "file4");
+
+		checkoutBranch("refs/heads/topic");
+		MergeResult mergeResult = git.merge().include(side1).call();
+		assertEquals(MergeStatus.MERGED, mergeResult.getMergeStatus());
+
+		RebaseResult rebaseResult = git.rebase().setUpstream(tips.next())
+				.setNewBase(tips.master()).setPreserveMerges(true).call();
+		assertSame(RebaseResult.Status.OK, rebaseResult.getStatus());
+
+		try (RevWalk walk = new RevWalk(db)) {
+			RevCommit newMerge = walk.parseCommit(db.resolve("topic"));
+			assertDerivedFrom(newMerge,
+					walk.parseCommit(mergeResult.getNewHead()));
+			assertEquals(2, newMerge.getParentCount());
+
+			RevCommit newTopic2 = walk.parseCommit(newMerge.getParent(0));
+			assertDerivedFrom(newTopic2, walk.parseCommit(tips.topic()));
+
+			RevCommit newTopic1 = walk.parseCommit(newTopic2.getParent(0));
+			assertDerivedFrom(newTopic1,
+					walk.parseCommit(tips.topic().getParent(0)));
+			assertEquals(walk.lookupCommit(tips.master()),
+					newTopic1.getParent(0));
+
+			RevCommit newSide1 = walk.parseCommit(newMerge.getParent(1));
+			assertDerivedFrom(newSide1, side1);
+			assertEquals(newTopic1, newSide1.getParent(0));
+
+			RevCommit next1 = tips.next().getParent(0);
+			assertFalse(walk.isMergedInto(walk.parseCommit(next1), newMerge));
+		}
+
+		assertFalse(new File(db.getWorkTree(), FILE2).exists());
+		assertEquals("file4\n", read("file4"));
+	}
+
+	private record OntoTips(RevCommit master, RevCommit next, RevCommit topic) {
+	}
+
+	/**
+	 * Creates the following history and leaves {@code topic} checked out:
+	 *
+	 * <pre>
+	 * master1---master2  (master)
+	 *     \
+	 *      next1---next2  (next)
+	 *          \
+	 *           topic1---topic2  (HEAD -> topic)
+	 * </pre>
+	 */
+	private OntoTips createOntoRepository() throws Exception {
+		RevCommit master1 = writeFileAndCommit(FILE1, "master1", "file1");
+		RevCommit masterTip = writeFileAndCommit(FILE1, "master2",
+				"mofified file1");
+
+		createBranch(master1, "refs/heads/next");
+		checkoutBranch("refs/heads/next");
+
+		RevCommit next1 = writeFileAndCommit(FILE2, "next1", "file2");
+		RevCommit nextTip = writeFileAndCommit(FILE2, "next2",
+				"modified file2");
+
+		createBranch(next1, "refs/heads/topic");
+		checkoutBranch("refs/heads/topic");
+
+		writeFileAndCommit(FILE3, "topic1", "file3");
+		RevCommit topicTip = writeFileAndCommit(FILE3, "topic2",
+				"modified file3");
+
+		return new OntoTips(masterTip, nextTip, topicTip);
 	}
 
 	private File getTodoFile() {
