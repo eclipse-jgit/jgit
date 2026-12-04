@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "38d5e2e3_0979a26b",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/KexProposalOptionConverter.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 22,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T22:31:08Z",
+      "side": 1,
+      "message": "@since 8.1",
+      "revId": "d09f9945e8b17bbc9ff713af229f784fe83360a2",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
