@@ -35,10 +35,32 @@ import org.eclipse.jgit.transport.ReceiveCommand;
  * example.
  */
 public abstract class ReftableDatabase {
-	// Protects mergedTables.
+	// Protects mergedTables and allRefsCache.
 	private final ReentrantLock lock = new ReentrantLock(true);
 
 	private Reftable mergedTables;
+
+	private final boolean allRefsCacheEnabled;
+
+	private List<Ref> allRefsCache;
+
+	/**
+	 * Create a database that does not cache the list of all refs.
+	 */
+	public ReftableDatabase() {
+		this(false);
+	}
+
+	/**
+	 * Create a database.
+	 *
+	 * @param allRefsCacheEnabled
+	 *            whether to keep the list of all refs until the merged
+	 *            reftable is invalidated by {@link #clearCache()}
+	 */
+	protected ReftableDatabase(boolean allRefsCacheEnabled) {
+		this.allRefsCacheEnabled = allRefsCacheEnabled;
+	}
 
 	/**
 	 * ReftableDatabase lazily initializes its merged reftable on the first read after
@@ -259,11 +281,16 @@ public abstract class ReftableDatabase {
 	 *             the reference space cannot be accessed.
 	 */
 	public List<Ref> getRefsByPrefix(String prefix) throws IOException {
-		List<Ref> all = new ArrayList<>();
 		lock.lock();
 		try {
+			boolean scanAll = RefDatabase.ALL.equals(prefix);
+			boolean useCache = allRefsCacheEnabled && scanAll;
+			if (useCache && allRefsCache != null) {
+				return allRefsCache;
+			}
+			List<Ref> all = new ArrayList<>();
 			Reftable table = reader();
-			try (RefCursor rc = RefDatabase.ALL.equals(prefix) ? table.allRefs()
+			try (RefCursor rc = scanAll ? table.allRefs()
 					: table.seekRefsWithPrefix(prefix)) {
 				while (rc.next()) {
 					Ref ref = table.resolve(rc.getRef());
@@ -272,11 +299,14 @@ public abstract class ReftableDatabase {
 					}
 				}
 			}
+			List<Ref> refs = Collections.unmodifiableList(all);
+			if (useCache) {
+				allRefsCache = refs;
+			}
+			return refs;
 		} finally {
 			lock.unlock();
 		}
-
-		return Collections.unmodifiableList(all);
 	}
 
 	/**
@@ -377,6 +407,7 @@ public abstract class ReftableDatabase {
 	public void clearCache() {
 		lock.lock();
 		try {
+			allRefsCache = null;
 			mergedTables = null;
 		} finally {
 			lock.unlock();
