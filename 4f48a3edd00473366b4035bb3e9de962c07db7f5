@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "dcf93d39_cc4ac90c",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T19:43:38Z",
+      "side": 1,
+      "message": "I think we can do this a bit simpler: https://review.gerrithub.io/c/eclipse-jgit/jgit/+/1264608",
+      "revId": "4f48a3edd00473366b4035bb3e9de962c07db7f5",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
