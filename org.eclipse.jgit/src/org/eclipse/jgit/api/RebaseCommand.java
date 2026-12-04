@@ -54,6 +54,8 @@ import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheCheckout;
 import org.eclipse.jgit.dircache.DirCacheIterator;
+import org.eclipse.jgit.errors.IncorrectObjectTypeException;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.errors.RevisionSyntaxException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.AbbreviatedObjectId;
@@ -200,9 +202,20 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 
 	private Operation operation = Operation.BEGIN;
 
+	/**
+	 * Only available for {@link Operation#BEGIN}. When not transplanting a
+	 * topic branch, this will be the same as {@link #ontoCommit}.
+	 */
 	private RevCommit upstreamCommit;
 
-	private String upstreamCommitName;
+	/**
+	 * The commit onto which the commits will be applied. If the new base is not
+	 * overridden, this is {@code null} until {@link #call()} is invoked, at
+	 * which point it is set to the upstream commit.
+	 */
+	private RevCommit ontoCommit;
+
+	private String ontoCommitName;
 
 	private ProgressMonitor monitor = NullProgressMonitor.INSTANCE;
 
@@ -269,24 +282,28 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 			case PROCESS_STEPS:
 			case SKIP:
 			case CONTINUE:
-				String upstreamCommitId = rebaseState.readFile(ONTO);
+				String ontoCommitId = rebaseState.readFile(ONTO);
 				try {
-					upstreamCommitName = rebaseState.readFile(ONTO_NAME);
+					ontoCommitName = rebaseState.readFile(ONTO_NAME);
 				} catch (FileNotFoundException e) {
 					// Fall back to commit ID if file doesn't exist (e.g. rebase
 					// was started by C Git)
-					upstreamCommitName = upstreamCommitId;
+					ontoCommitName = ontoCommitId;
 				}
-				this.upstreamCommit = walk.parseCommit(repo
-						.resolve(upstreamCommitId));
+				this.ontoCommit = walk.parseCommit(repo.resolve(ontoCommitId));
 				preserveMerges = rebaseState.getRewrittenDir().isDirectory();
 				break;
 			case BEGIN:
+				if (ontoCommit == null) {
+					// New base not overridden, so use upstream as new base
+					ontoCommit = upstreamCommit;
+				}
+
 				autoStash();
 				if (stopAfterInitialization
-						|| !walk.isMergedInto(
-								walk.parseCommit(repo.resolve(Constants.HEAD)),
-								upstreamCommit)) {
+						|| getFastForwardCommit(
+								walk.lookupCommit(repo
+										.resolve(Constants.HEAD))) == null) {
 					org.eclipse.jgit.api.Status status = Git.wrap(repo)
 							.status().setIgnoreSubmodules(IgnoreSubmoduleMode.ALL).call();
 					if (status.hasUncommittedChanges()) {
@@ -736,7 +753,7 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 	private RebaseResult finishRebase(RevCommit finalHead,
 			boolean lastStepIsForward) throws IOException, GitAPIException {
 		String headName = rebaseState.readFile(HEAD_NAME);
-		updateHead(headName, finalHead, upstreamCommit);
+		updateHead(headName, finalHead, ontoCommit);
 		boolean unstashSuccessful = autoStashApply();
 		getRepository().autoGC(monitor);
 		FileUtils.delete(rebaseState.getDir(), FileUtils.RECURSIVE);
@@ -941,11 +958,7 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 	}
 
 	private String getOurCommitName() {
-		// If onto is different from upstream, this should say "onto", but
-		// RebaseCommand doesn't support a different "onto" at the moment.
-		String ourCommitName = "Upstream, based on " //$NON-NLS-1$
-				+ Repository.shortenRefName(upstreamCommitName);
-		return ourCommitName;
+		return "Onto " + Repository.shortenRefName(ontoCommitName); //$NON-NLS-1$
 	}
 
 	private void updateHead(String headName, RevCommit aNewHead, RevCommit onto)
@@ -1152,6 +1165,66 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 		}
 	}
 
+	private boolean isUpToDate(RevCommit head, RevCommit upstream,
+			RevCommit onto) throws MissingObjectException,
+			IncorrectObjectTypeException, IOException {
+		if (walk.isMergedInto(onto, head)) {
+			// new base reachable from current HEAD
+
+			if (!AnyObjectId.isEqual(onto, upstream)) {
+				// if the new base is not the same as upstream, we also need to
+				// check if the new base is reachable from HEAD and upstream.
+				RevCommit mergeBase = unambiguousMergeBase(head, upstream);
+
+				return mergeBase != null
+						&& AnyObjectId.isEqual(mergeBase, onto);
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	private RevCommit getFastForwardCommit(RevCommit headCommit)
+			throws MissingObjectException,
+			IncorrectObjectTypeException, IOException {
+		if (!AnyObjectId.isEqual(upstreamCommit, ontoCommit)) {
+			// Do not fast-forward if upstream and onto are different.
+			return null;
+		}
+
+		RevCommit head = walk.lookupCommit(headCommit);
+		RevCommit onto = walk.lookupCommit(ontoCommit);
+
+		// if head is already merged into new base, fast-forward
+		return walk.isMergedInto(head, onto) ? onto : null;
+	}
+
+
+	private RevCommit unambiguousMergeBase(RevCommit... commits)
+			throws MissingObjectException, IncorrectObjectTypeException,
+			IOException {
+		try (RevWalk mergeBaseWalk = new RevWalk(walk.getObjectReader())) {
+			mergeBaseWalk.setRetainBody(false);
+			mergeBaseWalk.setRevFilter(RevFilter.MERGE_BASE);
+
+			for (RevCommit commit : commits) {
+				mergeBaseWalk.markStart(mergeBaseWalk.lookupCommit(commit));
+			}
+
+			RevCommit candidate = null;
+			for (RevCommit mergeBase : mergeBaseWalk) {
+				if (candidate != null) {
+					return null;
+				}
+				candidate = mergeBase;
+			}
+
+			return candidate != null ? walk.lookupCommit(candidate) : null;
+		}
+	}
+
 	private RebaseResult initFilesAndRewind() throws IOException,
 			GitAPIException {
 		// we need to store everything into files so that we can implement
@@ -1166,20 +1239,29 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 		}
 		String headName = getHeadName(head);
 		RevCommit headCommit = walk.lookupCommit(headId);
-		RevCommit upstream = walk.lookupCommit(upstreamCommit.getId());
 
-		if (!isInteractive() && walk.isMergedInto(upstream, headCommit))
-			return RebaseResult.UP_TO_DATE_RESULT;
-		else if (!isInteractive() && walk.isMergedInto(headCommit, upstream)) {
-			// head is already merged into upstream, fast-forward
-			monitor.beginTask(MessageFormat.format(
-					JGitText.get().resettingHead,
-					upstreamCommit.getShortMessage()), ProgressMonitor.UNKNOWN);
-			checkoutCommit(headName, upstreamCommit);
-			monitor.endTask();
+		if (!isInteractive()) {
+			RevCommit upstream = walk.lookupCommit(upstreamCommit.getId());
+			RevCommit onto = walk.lookupCommit(ontoCommit.getId());
 
-			updateHead(headName, upstreamCommit, upstream);
-			return RebaseResult.FAST_FORWARD_RESULT;
+			if (isUpToDate(headCommit, upstream, onto)) {
+				return RebaseResult.UP_TO_DATE_RESULT;
+			}
+
+			RevCommit toCheckout = getFastForwardCommit(headCommit);
+
+			if (toCheckout != null) {
+				// head is already merged into new base, fast-forward
+				monitor.beginTask(
+						MessageFormat.format(JGitText.get().resettingHead,
+								toCheckout.getShortMessage()),
+						ProgressMonitor.UNKNOWN);
+				checkoutCommit(headName, toCheckout);
+				monitor.endTask();
+
+				updateHead(headName, toCheckout, onto);
+				return RebaseResult.FAST_FORWARD_RESULT;
+			}
 		}
 
 		monitor.beginTask(JGitText.get().obtainingCommitsForCherryPick,
@@ -1192,8 +1274,8 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 		rebaseState.createFile(REBASE_HEAD, headId.name());
 		rebaseState.createFile(REBASE_HEAD_LEGACY, headId.name());
 		rebaseState.createFile(HEAD_NAME, headName);
-		rebaseState.createFile(ONTO, upstreamCommit.name());
-		rebaseState.createFile(ONTO_NAME, upstreamCommitName);
+		rebaseState.createFile(ONTO, ontoCommit.name());
+		rebaseState.createFile(ONTO_NAME, ontoCommitName);
 		if (isInteractive() || preserveMerges) {
 			// --preserve-merges is an interactive mode for native git. Without
 			// this, native git rebase --continue after a conflict would fall
@@ -1204,7 +1286,7 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 
 		ArrayList<RebaseTodoLine> toDoSteps = new ArrayList<>();
 		toDoSteps.add(new RebaseTodoLine("# Created by EGit: rebasing " + headId.name() //$NON-NLS-1$
-						+ " onto " + upstreamCommit.name())); //$NON-NLS-1$
+				+ " onto " + ontoCommit.name())); //$NON-NLS-1$
 		// determine the commits to be applied
 		List<RevCommit> cherryPickList = calculatePickList(headCommit);
 		ObjectReader reader = walk.getObjectReader();
@@ -1218,10 +1300,10 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 
 		// we rewind to the upstream commit
 		monitor.beginTask(MessageFormat.format(JGitText.get().rewinding,
-				upstreamCommit.getShortMessage()), ProgressMonitor.UNKNOWN);
+				ontoCommit.getShortMessage()), ProgressMonitor.UNKNOWN);
 		boolean checkoutOk = false;
 		try {
-			checkoutOk = checkoutCommit(headName, upstreamCommit);
+			checkoutOk = checkoutCommit(headName, ontoCommit);
 		} finally {
 			if (!checkoutOk)
 				FileUtils.delete(rebaseState.getDir(), FileUtils.RECURSIVE);
@@ -1256,12 +1338,12 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 			FileUtils.mkdir(rewrittenDir, false);
 			walk.reset();
 			walk.setRevFilter(RevFilter.MERGE_BASE);
-			walk.markStart(upstreamCommit);
-			walk.markStart(headCommit);
+			walk.markStart(walk.lookupCommit(upstreamCommit));
+			walk.markStart(walk.lookupCommit(headCommit));
 			RevCommit base;
 			while ((base = walk.next()) != null) {
 				RebaseState.createFile(rewrittenDir, base.getName(),
-						upstreamCommit.getName());
+						ontoCommit.getName());
 			}
 			Iterator<RevCommit> iterator = cherryPickList.iterator();
 			pickLoop: while(iterator.hasNext()){
@@ -1335,8 +1417,14 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 			throw new RefNotFoundException(MessageFormat.format(
 					JGitText.get().refNotResolved, Constants.HEAD));
 		RevCommit headCommit = walk.lookupCommit(headId);
-		if (walk.isMergedInto(newCommit, headCommit))
+
+		if (upstreamCommit != null
+				&& AnyObjectId.isEqual(upstreamCommit, ontoCommit)
+				&& walk.isMergedInto(newCommit, headCommit)) {
+			// Preserve shortcut for when upstream and onto don't differ during
+			// "plain" rebase
 			return newCommit;
+		}
 
 		String headName = getHeadName(head);
 		return tryFastForward(headName, headCommit, newCommit);
@@ -1538,29 +1626,41 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 
 
 	/**
-	 * Set upstream {@code RevCommit}
+	 * Set upstream {@code RevCommit}, which is also the {@code onto} commit,
+	 * unless overridden by {@link #setNewBase}.
 	 *
 	 * @param upstream
 	 *            the upstream commit
 	 * @return {@code this}
 	 */
 	public RebaseCommand setUpstream(RevCommit upstream) {
+		if (this.ontoCommit != null) {
+			throw new IllegalStateException(
+					"setUpstream must not be called after setNewBase."); //$NON-NLS-1$
+		}
+
 		this.upstreamCommit = upstream;
-		this.upstreamCommitName = upstream.name();
+		this.ontoCommitName = upstream.name();
 		return this;
 	}
 
 	/**
-	 * Set the upstream commit
+	 * Set the upstream commit, which is also the {@code onto} commit, unless
+	 * overridden by {@link #setNewBase}.
 	 *
 	 * @param upstream
 	 *            id of the upstream commit
 	 * @return {@code this}
 	 */
 	public RebaseCommand setUpstream(AnyObjectId upstream) {
+		if (this.ontoCommit != null) {
+			throw new IllegalStateException(
+					"setUpstream must not be called after setNewBase."); //$NON-NLS-1$
+		}
+
 		try {
 			this.upstreamCommit = walk.parseCommit(upstream);
-			this.upstreamCommitName = upstream.name();
+			this.ontoCommitName = upstream.name();
 		} catch (IOException e) {
 			throw new JGitInternalException(MessageFormat.format(
 					JGitText.get().couldNotReadObjectWhileParsingCommit,
@@ -1570,7 +1670,8 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 	}
 
 	/**
-	 * Set the upstream branch
+	 * Set the upstream branch, which is also the {@code onto} branch, unless
+	 * overridden by {@link #setNewBase}.
 	 *
 	 * @param upstream
 	 *            the name of the upstream branch
@@ -1580,13 +1681,19 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 	 */
 	public RebaseCommand setUpstream(String upstream)
 			throws RefNotFoundException {
+		if (ontoCommit != null) {
+			throw new IllegalStateException(
+					"setUpstream must not be called after setNewBase."); //$NON-NLS-1$
+		}
+
 		try {
 			ObjectId upstreamId = repo.resolve(upstream);
 			if (upstreamId == null)
 				throw new RefNotFoundException(MessageFormat.format(JGitText
 						.get().refNotResolved, upstream));
-			upstreamCommit = walk.parseCommit(repo.resolve(upstream));
-			upstreamCommitName = upstream;
+			upstreamCommit = walk
+					.parseCommit(repo.resolve(upstream));
+			ontoCommitName = upstream;
 			return this;
 		} catch (IOException ioe) {
 			throw new JGitInternalException(ioe.getMessage(), ioe);
@@ -1594,19 +1701,130 @@ public class RebaseCommand extends GitCommand<RebaseResult> {
 	}
 
 	/**
-	 * Optionally override the name of the upstream. If this is used, it has to
-	 * come after any {@link #setUpstream} call.
+	 * Optionally override the name of the new base, which is the upstream if
+	 * not overridden by {@link #setNewBase(AnyObjectId)}. If this is used, it
+	 * has to come after any {@link #setUpstream} or {@link #setNewBase} call.
 	 *
 	 * @param upstreamName
-	 *            the name which will be used to refer to upstream in conflicts
+	 *            the name which will be used to refer to the new base in
+	 *            conflicts
 	 * @return {@code this}
+	 * @deprecated The name set here describes the new base, which was always
+	 *             the upstream since JGit did not support changing the base.
+	 *             Use {@link #setNewBaseName(String)} instead.
 	 */
+	@Deprecated
 	public RebaseCommand setUpstreamName(String upstreamName) {
 		if (upstreamCommit == null) {
 			throw new IllegalStateException(
 					"setUpstreamName must be called after setUpstream."); //$NON-NLS-1$
 		}
-		this.upstreamCommitName = upstreamName;
+		this.ontoCommitName = upstreamName;
+		return this;
+	}
+
+	/**
+	 * Optionally change the new base {@code RevCommit}. Must be called after
+	 * {@link #setUpstream}.
+	 * <p>
+	 * Equivalent to {@code --onto <commit>} on the command line. If not called,
+	 * the upstream commit is used as the new base.
+	 *
+	 * @param onto
+	 *            the new base commit
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public RebaseCommand setNewBase(RevCommit onto) {
+		if (upstreamCommit == null) {
+			throw new IllegalStateException(
+					"setNewBase must be called after setUpstream."); //$NON-NLS-1$
+		}
+
+		this.ontoCommit = onto;
+		this.ontoCommitName = onto.name();
+		return this;
+	}
+
+	/**
+	 * Optionally change the new base commit. Must be called after
+	 * {@link #setUpstream}.
+	 * <p>
+	 * Equivalent to {@code --onto <commit>} on the command line. If not called,
+	 * the upstream commit is used as the new base.
+	 *
+	 * @param onto
+	 *            id of the new base commit
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public RebaseCommand setNewBase(AnyObjectId onto) {
+		if (upstreamCommit == null) {
+			throw new IllegalStateException(
+					"setNewBase must be called after setUpstream."); //$NON-NLS-1$
+		}
+
+		try {
+			this.ontoCommit = walk.parseCommit(onto);
+			this.ontoCommitName = onto.name();
+		} catch (IOException e) {
+			throw new JGitInternalException(MessageFormat.format(
+					JGitText.get().couldNotReadObjectWhileParsingCommit,
+					onto.name()), e);
+		}
+		return this;
+	}
+
+	/**
+	 * Optionally change the new base branch. Must be called after
+	 * {@link #setUpstream}.
+	 * <p>
+	 * Equivalent to {@code --onto <branch>} on the command line. If not called,
+	 * the upstream commit is used as the new base.
+	 *
+	 * @param onto
+	 *            the name of the new base branch
+	 * @return {@code this}
+	 * @throws org.eclipse.jgit.api.errors.RefNotFoundException
+	 *             if {@code onto} Ref couldn't be resolved
+	 * @since 8.1
+	 */
+	public RebaseCommand setNewBase(String onto) throws RefNotFoundException {
+		if (upstreamCommit == null) {
+			throw new IllegalStateException(
+					"setNewBase must be called after setUpstream."); //$NON-NLS-1$
+		}
+
+		try {
+			ObjectId ontoId = repo.resolve(onto);
+			if (ontoId == null)
+				throw new RefNotFoundException(MessageFormat
+						.format(JGitText.get().refNotResolved, onto));
+			ontoCommit = walk.parseCommit(ontoId);
+			ontoCommitName = onto;
+			return this;
+		} catch (IOException ioe) {
+			throw new JGitInternalException(ioe.getMessage(), ioe);
+		}
+	}
+
+	/**
+	 * Optionally override the name of the new base, which is the upstream if
+	 * not overridden by {@link #setNewBase(AnyObjectId)}. If this is used, it
+	 * has to come after any {@link #setUpstream} or {@link #setNewBase} call.
+	 *
+	 * @param ontoName
+	 *            the name which will be used to refer to the new base in
+	 *            conflicts
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public RebaseCommand setNewBaseName(String ontoName) {
+		if (upstreamCommit == null) {
+			throw new IllegalStateException(
+					"setNewBaseName must be called after setUpstream."); //$NON-NLS-1$
+		}
+		this.ontoCommitName = ontoName;
 		return this;
 	}
 
