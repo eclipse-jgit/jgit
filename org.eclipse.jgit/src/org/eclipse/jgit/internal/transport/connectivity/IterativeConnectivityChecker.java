@@ -10,11 +10,8 @@
 
 package org.eclipse.jgit.internal.transport.connectivity;
 
-import static java.util.stream.Collectors.toList;
-
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -117,36 +114,39 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 		for (ObjectId newRef : newRefs) {
 			RevObject object = rw.parseAny(newRef);
 			if (object instanceof RevCommit) {
+				RevCommit start = (RevCommit) object;
 				int numberOfParentsToCheck = 0;
-				Queue<RevCommit> parents = new ArrayDeque<>(
-						MAXIMUM_PARENTS_TO_CHECK);
-				parents.addAll(
-						parseParents(((RevCommit) object).getParents(), rw));
+				Set<RevCommit> visited = new HashSet<>();
+				visited.add(start);
+				Queue<RevCommit> parents = new ArrayDeque<>();
+				for (RevCommit parent : start.getParents()) {
+					if (advertisedHaves.contains(parent.getId())) {
+						advertisedParents.add(parent.getId());
+					} else if (visited.add(parent)) {
+						rw.parseHeaders(parent);
+						parents.add(parent);
+					}
+				}
 				// Looking through a chain of ancestors handles the case where a
 				// series of commits is sent in a single push for a new branch.
 				while (!parents.isEmpty()) {
 					RevCommit parentCommit = parents.poll();
-					if (advertisedHaves.contains(parentCommit.getId())) {
-						advertisedParents.add(parentCommit.getId());
-					} else if (numberOfParentsToCheck < MAXIMUM_PARENTS_TO_CHECK) {
-						RevCommit[] grandParents = parentCommit.getParents();
-						numberOfParentsToCheck += grandParents.length;
-						parents.addAll(parseParents(grandParents, rw));
+					if (numberOfParentsToCheck >= MAXIMUM_PARENTS_TO_CHECK) {
+						break;
+					}
+					for (RevCommit grandParent : parentCommit.getParents()) {
+						if (advertisedHaves.contains(grandParent.getId())) {
+							advertisedParents.add(grandParent.getId());
+						} else if (numberOfParentsToCheck < MAXIMUM_PARENTS_TO_CHECK
+								&& visited.add(grandParent)) {
+							numberOfParentsToCheck++;
+							rw.parseHeaders(grandParent);
+							parents.add(grandParent);
+						}
 					}
 				}
 			}
 		}
 		return advertisedParents;
-	}
-
-	private static List<RevCommit> parseParents(RevCommit[] parents,
-			RevWalk rw) {
-		return Arrays.stream(parents).map((commit) -> {
-			try {
-				return rw.parseCommit(commit);
-			} catch (Exception e) {
-				throw new RuntimeException(e);
-			}
-		}).collect(toList());
 	}
 }
