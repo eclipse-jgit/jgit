@@ -74,11 +74,19 @@ public class FileReftableDatabase extends RefDatabase {
 
 	private volatile boolean autoRefresh;
 
+	private final boolean cacheAllRefs;
+
+	// Populated and cleared under getLock(); volatile allows lock-free hits.
+	private volatile List<Ref> allRefs;
+
 	FileReftableDatabase(FileRepository repo) throws IOException {
 		this.fileRepository = repo;
 		this.autoRefresh = repo.getConfig().getBoolean(
 				ConfigConstants.CONFIG_REFTABLE_SECTION,
 				ConfigConstants.CONFIG_KEY_AUTOREFRESH, false);
+		this.cacheAllRefs = repo.getConfig().getBoolean(
+				ConfigConstants.CONFIG_REFTABLE_SECTION,
+				ConfigConstants.CONFIG_KEY_CACHE_ALL_REFS, false);
 		this.reftableStack = new FileReftableStack(
 				new File(fileRepository.getCommonDirectory(), Constants.REFTABLE),
 			() -> fileRepository.fireEvent(new RefsChangedEvent()),
@@ -88,6 +96,18 @@ public class FileReftableDatabase extends RefDatabase {
 			@Override
 			public MergedReftable openMergedReftable() throws IOException {
 				return reftableStack.getMergedReftable();
+			}
+
+			@Override
+			public void clearCache() {
+				ReentrantLock lock = getLock();
+				lock.lock();
+				try {
+					allRefs = null;
+					super.clearCache();
+				} finally {
+					lock.unlock();
+				}
 			}
 		};
 	}
@@ -209,6 +229,9 @@ public class FileReftableDatabase extends RefDatabase {
 	@Override
 	public List<Ref> getRefsByPrefix(String prefix) throws IOException {
 		autoRefresh();
+		if (cacheAllRefs && RefDatabase.ALL.equals(prefix)) {
+			return getCachedAllRefs();
+		}
 		return reftableDatabase.getRefsByPrefix(prefix);
 	}
 
@@ -217,6 +240,23 @@ public class FileReftableDatabase extends RefDatabase {
 			throws IOException {
 		autoRefresh();
 		return reftableDatabase.getRefsByPrefixWithExclusions(include, excludes);
+	}
+
+	private List<Ref> getCachedAllRefs() throws IOException {
+		List<Ref> refs = allRefs;
+		if (refs != null) {
+			return refs;
+		}
+		ReentrantLock lock = getLock();
+		lock.lock();
+		try {
+			if (allRefs == null) {
+				allRefs = reftableDatabase.getRefsByPrefix(RefDatabase.ALL);
+			}
+			return allRefs;
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	@Override
@@ -398,7 +438,14 @@ public class FileReftableDatabase extends RefDatabase {
 
 	@Override
 	public void close() {
-		reftableStack.close();
+		ReentrantLock lock = getLock();
+		lock.lock();
+		try {
+			reftableDatabase.clearCache();
+			reftableStack.close();
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	@Override
