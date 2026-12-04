@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "96f07561_ad02c27e",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 1693,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T19:25:55Z",
+      "side": 1,
+      "message": "Could we just instantiate this in the constructor and make the field final?",
+      "revId": "0f9569be55c02b93660b44ab5bec42c1d677bf0c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d0ff4448_44ba61f8",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 1694,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T19:25:55Z",
+      "side": 1,
+      "message": "nit: use db directly. This aliasing is only for the next line, db is shorter and is the common name in the codebase.",
+      "revId": "0f9569be55c02b93660b44ab5bec42c1d677bf0c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d14842f9_5a335a8a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 1695,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-04T19:25:55Z",
+      "side": 1,
+      "message": "Could we just create the mergeBufferLimiter in the constructor (and make if final?)",
+      "revId": "0f9569be55c02b93660b44ab5bec42c1d677bf0c",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
