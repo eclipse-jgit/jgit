@@ -10,11 +10,9 @@
 
 package org.eclipse.jgit.internal.transport.connectivity;
 
-import static java.util.stream.Collectors.toList;
-
 import java.io.IOException;
 import java.util.ArrayDeque;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -118,10 +116,12 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 			RevObject object = rw.parseAny(newRef);
 			if (object instanceof RevCommit) {
 				int numberOfParentsToCheck = 0;
+				Set<RevCommit> visited = new HashSet<>();
+				visited.add((RevCommit) object);
 				Queue<RevCommit> parents = new ArrayDeque<>(
 						MAXIMUM_PARENTS_TO_CHECK);
-				parents.addAll(
-						parseParents(((RevCommit) object).getParents(), rw));
+				parents.addAll(parseParents(((RevCommit) object).getParents(),
+						rw, visited));
 				// Looking through a chain of ancestors handles the case where a
 				// series of commits is sent in a single push for a new branch.
 				while (!parents.isEmpty()) {
@@ -129,9 +129,10 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 					if (advertisedHaves.contains(parentCommit.getId())) {
 						advertisedParents.add(parentCommit.getId());
 					} else if (numberOfParentsToCheck < MAXIMUM_PARENTS_TO_CHECK) {
-						RevCommit[] grandParents = parentCommit.getParents();
-						numberOfParentsToCheck += grandParents.length;
-						parents.addAll(parseParents(grandParents, rw));
+						List<RevCommit> grandParents = parseParents(
+								parentCommit.getParents(), rw, visited);
+						numberOfParentsToCheck += grandParents.size();
+						parents.addAll(grandParents);
 					}
 				}
 			}
@@ -139,14 +140,15 @@ public class IterativeConnectivityChecker implements ConnectivityChecker {
 		return advertisedParents;
 	}
 
-	private static List<RevCommit> parseParents(RevCommit[] parents,
-			RevWalk rw) {
-		return Arrays.stream(parents).map((commit) -> {
-			try {
-				return rw.parseCommit(commit);
-			} catch (Exception e) {
-				throw new RuntimeException(e);
+	private static List<RevCommit> parseParents(RevCommit[] parents, RevWalk rw,
+			Set<RevCommit> visited) throws MissingObjectException, IOException {
+		List<RevCommit> parsed = new ArrayList<>(parents.length);
+		for (RevCommit commit : parents) {
+			if (visited.add(commit)) {
+				rw.parseHeaders(commit);
+				parsed.add(commit);
 			}
-		}).collect(toList());
+		}
+		return parsed;
 	}
 }
