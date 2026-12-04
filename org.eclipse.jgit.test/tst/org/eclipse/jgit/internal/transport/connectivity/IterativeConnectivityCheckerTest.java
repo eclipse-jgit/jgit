@@ -236,6 +236,26 @@ public class IterativeConnectivityCheckerTest {
 				.checkConnectivity(connectivityCheckInfo, advertisedHaves, pm);
 	}
 
+	@Test
+	public void testDiamondMergesDeduplicatedByVisitedSet() throws Exception {
+		// 10 diamond merges create 2^10 = 1024 paths across only 30 commits.
+		RevCommit current = branchHeadCommitObject;
+		for (int i = 0; i < 10; i++) {
+			RevCommit left = tr.commit(current);
+			RevCommit right = tr.commit(current);
+			current = tr.commit(left, right);
+		}
+		createNewCommit(current);
+		connectivityCheckInfo.setCommands(
+				Collections.singletonList(createNewBrachCommand()));
+
+		connectivityChecker.checkConnectivity(connectivityCheckInfo,
+				advertisedHaves, pm);
+
+		verify(connectivityCheckerDelegate).checkConnectivity(
+				connectivityCheckInfo, wrap(branchHeadObjectId), pm);
+	}
+
 	private static Set<ObjectId> wrap(ObjectId... objectIds) {
 		return new HashSet<>(Arrays.asList(objectIds));
 	}
