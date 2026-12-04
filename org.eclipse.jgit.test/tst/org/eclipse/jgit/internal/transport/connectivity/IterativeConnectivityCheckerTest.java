@@ -12,6 +12,7 @@ package org.eclipse.jgit.internal.transport.connectivity;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -22,8 +23,11 @@ import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.internal.storage.dfs.DfsRepositoryDescription;
 import org.eclipse.jgit.internal.storage.dfs.InMemoryRepository;
 import org.eclipse.jgit.junit.TestRepository;
+import org.eclipse.jgit.lib.CommitBuilder;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.PackParser;
@@ -234,6 +238,58 @@ public class IterativeConnectivityCheckerTest {
 
 		verify(connectivityCheckerDelegate)
 				.checkConnectivity(connectivityCheckInfo, advertisedHaves, pm);
+	}
+
+	@Test
+	public void testDiamondMergesDeduplicatedByVisitedSet() throws Exception {
+		// 10 diamond merges create 2^10 = 1024 paths across only 30 commits.
+		RevCommit current = branchHeadCommitObject;
+		for (int i = 0; i < 10; i++) {
+			RevCommit left = tr.commit(current);
+			RevCommit right = tr.commit(current);
+			current = tr.commit(left, right);
+		}
+		createNewCommit(current);
+		connectivityCheckInfo.setCommands(
+				Collections.singletonList(createNewBrachCommand()));
+
+		connectivityChecker.checkConnectivity(connectivityCheckInfo,
+				advertisedHaves, pm);
+
+		verify(connectivityCheckerDelegate).checkConnectivity(
+				connectivityCheckInfo, wrap(branchHeadObjectId), pm);
+	}
+
+	@Test
+	public void testMissingParentInWalkFallsBackToAdvertisedHaves()
+			throws Exception {
+		ObjectId missingParent = ObjectId
+				.fromString("1234567890abcdef1234567890abcdef12345678");
+		CommitBuilder cb = new CommitBuilder();
+		cb.setTreeId(branchHeadCommitObject.getTree().getId());
+		PersonIdent ident = new PersonIdent("Author", "author@example.com");
+		cb.setAuthor(ident);
+		cb.setCommitter(ident);
+		cb.setMessage("Commit with missing parent");
+		cb.setParentIds(missingParent);
+		ObjectId parentWithMissingGrandparentId;
+		try (ObjectInserter inserter = tr.getRepository().newObjectInserter()) {
+			parentWithMissingGrandparentId = inserter.insert(cb);
+			inserter.flush();
+		}
+		RevCommit parentWithMissingGrandparent = tr.getRevWalk()
+				.parseCommit(parentWithMissingGrandparentId);
+		createNewCommit(parentWithMissingGrandparent);
+		connectivityCheckInfo.setCommands(
+				Collections.singletonList(createNewBrachCommand()));
+		connectivityChecker.setForcedHaves(wrap(openRewiewObjectId));
+
+		connectivityChecker.checkConnectivity(connectivityCheckInfo,
+				advertisedHaves, pm);
+
+		verify(connectivityCheckerDelegate)
+				.checkConnectivity(connectivityCheckInfo, advertisedHaves, pm);
+		verifyNoMoreInteractions(connectivityCheckerDelegate);
 	}
 
 	private static Set<ObjectId> wrap(ObjectId... objectIds) {
