@@ -98,6 +98,24 @@
       "parentUuid": "dd7a83fd_8be91988",
       "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1e60a53a_8522405b",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionContext.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-05T04:44:42Z",
+      "side": 1,
+      "message": "Plus also even not looking at the future changes, a record will expose creation of this object publicly, right now the builder is package private, so ssh jgit users only get the context as a read only object that they can\u0027t create themselves",
+      "parentUuid": "7caacfda_a8d422bf",
+      "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
