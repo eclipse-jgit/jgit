@@ -41,6 +41,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "c1ecee29_b9eb941e",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionContext.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 24,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-05T03:58:47Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "f0948f79_0b092c2c",
+      "range": {
+        "startLine": 24,
+        "startChar": 10,
+        "endLine": 24,
+        "endChar": 13
+      },
+      "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "dd7a83fd_8be91988",
@@ -54,6 +78,24 @@
       "writtenOn": "2026-12-04T22:00:30Z",
       "side": 1,
       "message": "Could we make this a record? The immutability is more obvious and the declaration more concise.",
+      "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7caacfda_a8d422bf",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionContext.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-05T03:58:47Z",
+      "side": 1,
+      "message": "I explicitly selected a class with a private constructor and a builder, so in the future if there is a new field added, then we don\u0027t break the public contract. A public record would automatically receive a constructor with 10 params. And adding a new param would automatically make the default constructor have 11 params and break all usages \n\nThough you can then create a custom 10 param constructor to undo the damage, so it is possible to workaround\n\nLet me know if the above description made you feel the current implementation is okay, or if you still want this to be a record. I don\u0027t mind either way, but wanted to make sure that you are aware of this particular drawback of a record here",
+      "parentUuid": "dd7a83fd_8be91988",
       "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
