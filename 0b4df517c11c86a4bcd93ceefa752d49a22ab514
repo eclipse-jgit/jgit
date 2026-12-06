@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b1f0a20b_a282cd46",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionListener.java",
+        "patchSetId": 5
+      },
+      "lineNbr": 55,
+      "author": {
+        "id": 1021966
+      },
+      "writtenOn": "2026-12-06T18:27:37Z",
+      "side": 1,
+      "message": "I suggest not to expose this event. First, it doesn\u0027t tell much, second, it is fired when the session object isn\u0027t even fully initialized yet, and third, in Apache MINA SSHD 3.0.0, this event will vanish altogether.\n\nApache MINA SSHD 2.x gives\n\n  - sessionEstablished - during object creation, not exactly useful\n  - sessionCreated - object fully initialized, about to start the SSH protocol\n  \nApache MINA SSHD 3.0 gives\n\n  - sessionCreated - object had been created and is fully initialized, but no filter chain yet\n  - sessionStarting - filter chain is fully set up and SSH protocol is about to start\n  \nSo I suggest to only expose sessionCreated, wired to MINA SSHD\u0027s sessionCreated in 2.x. When SSHD 3.0 is out and we switch to it, we can re-wire it to sessionStarting.",
+      "revId": "0b4df517c11c86a4bcd93ceefa752d49a22ab514",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bf7b1be8_32ce500b",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionListener.java",
+        "patchSetId": 5
+      },
+      "lineNbr": 77,
+      "author": {
+        "id": 1021966
+      },
+      "writtenOn": "2026-12-06T18:27:37Z",
+      "side": 1,
+      "message": "For a client, this API makes no sense since an SSH client is not supposed to send any \"extra\" lines.",
+      "revId": "0b4df517c11c86a4bcd93ceefa752d49a22ab514",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
