@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "897aa25c_29c8d00e",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1021966
+      },
+      "writtenOn": "2026-12-06T18:28:43Z",
+      "side": 1,
+      "message": "I think these new classes could be in package `org.eclipse.jgit.internal.transport.sshd` like other bridge classes, for instance `PasswordProviderWrapper`.",
+      "revId": "38ccbe751123fb96d406f6fb172597238f17f3d0",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
