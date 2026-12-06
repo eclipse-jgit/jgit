@@ -18,6 +18,23 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "bc333d29_18b5f38f",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1021966
+      },
+      "writtenOn": "2026-12-06T18:35:05Z",
+      "side": 1,
+      "message": "So far the design of this bundle has been not to expose any upstream interfaces to avoid that API breaks happening upstream might cause API breaks in JGit. (It\u0027s less of an issue nowadays than it was when we started this effort, but note that I plan to release an Apache MINA SSHD 3.0 in the first half of 2027, and that will bring many API breaks compared to 2.x.)\n\nCan we determine what exactly the pain points are and then maybe come up with a few selected customization hooks that would enable users to tune the implementation without exposing upstream APIs?",
+      "revId": "2e49b78a8782cc07aa760a0eef73cd0375d52b52",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "17350587_eca25733",
