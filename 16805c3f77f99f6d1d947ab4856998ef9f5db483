@@ -1,0 +1,50 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0266d66d_d975cd3f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 566,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-07T07:59:06Z",
+      "side": 1,
+      "message": "The unlimited revert only runs when `processEntry` returns false or the index commit fails. When `CheckoutLimitExceededException` is thrown from `updateFileWithContent` or `checkout()`, it goes straight out of `mergeTrees`. Files merged earlier (possibly with conflict markers) then stay in the work tree while HEAD and the index are still at ours, and the tests now lock that in. Could `mergeTrees` catch the limit exception and call `workTreeUpdater.revertModifiedFiles()` before rethrowing?",
+      "range": {
+        "startLine": 565,
+        "startChar": 0,
+        "endLine": 566,
+        "endChar": 51
+      },
+      "revId": "16805c3f77f99f6d1d947ab4856998ef9f5db483",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "42c9625d_ad1331b9",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 608,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-07T07:59:06Z",
+      "side": 1,
+      "message": "`WorkTreeUpdater` is protected, so subclasses can call this with a `file` that isn\u0027t `workTree/path`, and that call would now write somewhere else without any error. Since we\u0027re on 8.0 anyway, how about adding an overload without `file` and marking this one `@Deprecated` so callers get a warning instead of a silent behaviour change?",
+      "range": {
+        "startLine": 601,
+        "startChar": 0,
+        "endLine": 608,
+        "endChar": 60
+      },
+      "revId": "16805c3f77f99f6d1d947ab4856998ef9f5db483",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
