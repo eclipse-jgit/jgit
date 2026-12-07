@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
+import org.eclipse.jgit.internal.storage.cache.ClockEntry;
 import org.eclipse.jgit.internal.storage.pack.PackExt;
 
 /**
@@ -282,53 +283,28 @@ public final class DfsBlockCache {
 				.fromStatsList(dfsBlockCacheTable.getBlockCacheStats());
 	}
 
-	static final class Ref<T> {
+	static final class Ref<T> extends ClockEntry<T> {
 		final DfsStreamKey key;
 
 		final long position;
 
-		final long size;
-
-		volatile T value;
-
-		Ref next;
-
-		private volatile int hotCount;
-
 		private final AtomicInteger totalHitCount = new AtomicInteger();
 
 		Ref(DfsStreamKey key, long position, long size, T v) {
+			super(size, v);
 			this.key = key;
 			this.position = position;
-			this.size = size;
-			this.value = v;
 		}
 
-		T get() {
-			T v = value;
-			if (v != null) {
-				markHotter();
-			}
-			return v;
+		@Override
+		protected int hotLimit() {
+			return DfsBlockCache.getInstance().cacheHotLimits[key.packExtPos];
 		}
 
-		boolean has() {
-			return value != null;
-		}
-
-		void markHotter() {
-			int cap = DfsBlockCache
-					.getInstance().cacheHotLimits[key.packExtPos];
-			hotCount = Math.min(cap, hotCount + 1);
+		@Override
+		public void markHotter() {
+			super.markHotter();
 			totalHitCount.incrementAndGet();
-		}
-
-		void markColder() {
-			hotCount = Math.max(0, hotCount - 1);
-		}
-
-		boolean isHot() {
-			return hotCount > 0;
 		}
 
 		int getTotalHitCount() {
