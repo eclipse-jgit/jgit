@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6fcc3484_a7c45f69",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-07T08:01:32Z",
+      "side": 1,
+      "message": "Dropping the RuntimeException wrapper also changes behaviour. A missing parent now throws MissingObjectException, which checkConnectivity catches, so it falls back to the full haves. Before, the RuntimeException escaped and the push failed. Can you add a test where a parent in the walk is missing, and mention this in the commit message?",
+      "range": {
+        "startLine": 143,
+        "startChar": 0,
+        "endLine": 153,
+        "endChar": 2
+      },
+      "revId": "33a3d6f49d8db656ea471630ab01a1c63b83d04b",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
