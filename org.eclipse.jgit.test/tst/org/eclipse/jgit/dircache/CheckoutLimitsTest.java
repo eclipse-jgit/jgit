@@ -388,7 +388,7 @@ public class CheckoutLimitsTest extends LocalDiskRepositoryTestCase {
 
 	private void assertNoTempFiles() {
 		File[] tempFiles = workTree
-				.listFiles((dir, name) -> name.startsWith("._"));
+				.listFiles((_, name) -> name.startsWith("._"));
 		assertNotNull(tempFiles);
 		assertEquals(0, tempFiles.length);
 	}
