@@ -1,4 +1,22 @@
 {
-  "comments": [],
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "05944cf6_972b8e55",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-07T23:25:20Z",
+      "side": 1,
+      "message": "this change introduced OSGi API errors and a warning fixed in\n- https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264912\n- https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264913",
+      "revId": "c3d43f413ee35882547777c1606159e91f030f33",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ],
   "submitRequirementResults": []
 }
