@@ -22,6 +22,30 @@
       },
       "revId": "c44986130a325b1086dd93f29d6d7c1cb86f00ae",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b3ddcb04_a59cc290",
+        "filename": "org.eclipse.jgit.ssh.apache.test/tst/org/eclipse/jgit/internal/transport/sshd/SshdSessionListenerAdapterIntegrationTest.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 38,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-07T23:02:22Z",
+      "side": 1,
+      "message": "Sorry for that, working on a fix\n\nSystemReader will not work here since this test that is a narrow integration test directly invokes apache mina sshd against an Adapter class\n\nBut it should be possible to configure it to not touch user ssh folder",
+      "parentUuid": "d788fc58_3ed1265a",
+      "range": {
+        "startLine": 38,
+        "startChar": 13,
+        "endLine": 38,
+        "endChar": 54
+      },
+      "revId": "c44986130a325b1086dd93f29d6d7c1cb86f00ae",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ],
   "submitRequirementResults": []
