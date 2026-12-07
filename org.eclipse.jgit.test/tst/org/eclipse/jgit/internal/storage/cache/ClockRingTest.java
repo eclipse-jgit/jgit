@@ -63,6 +63,24 @@ public class ClockRingTest {
 		assertEquals(1024, clock.getLiveBytes());
 	}
 
+	@Test
+	public void markHotter_saturatesAtHotLimit() {
+		ClockEntry<String> e = new ClockEntry<>(1, "a") {
+			@Override
+			protected int hotLimit() {
+				return 2;
+			}
+		};
+		e.markHotter();
+		e.markHotter();
+		e.markHotter();
+
+		e.markColder();
+		assertTrue(e.isHot());
+		e.markColder();
+		assertFalse(e.isHot());
+	}
+
 	private ClockEntry<String> add(String value, long size) {
 		ClockEntry<String> e = new ClockEntry<>(size, value);
 		clock.reserve(size);
