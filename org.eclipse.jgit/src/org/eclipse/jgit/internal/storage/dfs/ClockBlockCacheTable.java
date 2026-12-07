@@ -395,36 +395,36 @@ final class ClockBlockCacheTable implements DfsBlockCacheTable {
 				clockHand = prev;
 			}
 			clockLiveBytes = live;
-			dfsBlockCacheStats.addToLiveBytes(key, reserve);
 		} finally {
 			clockLock.unlock();
 		}
+		dfsBlockCacheStats.addToLiveBytes(key, reserve);
 	}
 
 	private void creditSpace(long credit, DfsStreamKey key) {
 		clockLock.lock();
 		try {
 			clockLiveBytes -= credit;
-			dfsBlockCacheStats.addToLiveBytes(key, -credit);
 		} finally {
 			clockLock.unlock();
 		}
+		dfsBlockCacheStats.addToLiveBytes(key, -credit);
 	}
 
 	@SuppressWarnings("unchecked")
 	private void addToClock(Ref ref, long credit) {
 		clockLock.lock();
 		try {
-			if (credit != 0) {
-				clockLiveBytes -= credit;
-				dfsBlockCacheStats.addToLiveBytes(ref.key, -credit);
-			}
+			clockLiveBytes -= credit;
 			Ref ptr = clockHand;
 			ref.next = ptr.next;
 			ptr.next = ref;
 			clockHand = ref;
 		} finally {
 			clockLock.unlock();
+		}
+		if (credit != 0) {
+			dfsBlockCacheStats.addToLiveBytes(ref.key, -credit);
 		}
 	}
 
