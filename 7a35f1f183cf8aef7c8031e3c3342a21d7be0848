@@ -134,6 +134,24 @@
       "parentUuid": "1e60a53a_8522405b",
       "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "24a98770_90dcb5cd",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionContext.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-07T17:40:55Z",
+      "side": 1,
+      "message": "Thanks for the clarification. Agree that in this case the builder is more suitable.",
+      "parentUuid": "8b33498a_48f0bd5c",
+      "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
