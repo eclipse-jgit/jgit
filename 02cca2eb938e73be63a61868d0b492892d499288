@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "841cb6db_c33d73b5",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 171,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-07T23:41:14Z",
+      "side": 1,
+      "message": "The loop interleaves checking counters with the actual code, continues and breaks and it is hard to follow.\n\nCould this become more readable if we first check that we are inside the counter limits, then take a parent, ignore it count, parse and add.",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3cf79264_6573355f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 179,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-07T23:41:14Z",
+      "side": 1,
+      "message": "Shouldn\u0027t this increase the nonGraphParentsChecked? and also break instead of continue?\n\nI understand that we follow parents until we hit either maxParents or maxNonGraphParents. Is it so?",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c8393ce1_402c6bf7",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 195,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-07T23:41:14Z",
+      "side": 1,
+      "message": "return CommitGraph.EMPTY and we don\u0027t need to check commitGraph !\u003d null (same for the catch below)",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
