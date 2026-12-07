@@ -211,9 +211,9 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 		if (invalid) {
 			throw new PackInvalidException(packFile, invalidatingCause);
 		}
+		PackFile idxFile = packFile.create(INDEX);
 		try {
 			long start = System.currentTimeMillis();
-			PackFile idxFile = packFile.create(INDEX);
 			PackIndex idx = PackIndex.open(idxFile);
 			if (LOG.isDebugEnabled()) {
 				LOG.debug(String.format(
@@ -244,10 +244,30 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 			// another thread
 			throw e;
 		} catch (IOException e) {
-			invalid = true;
-			invalidatingCause = e;
+			if (!isTransientLoadError(e, idxFile)) {
+				invalid = true;
+				invalidatingCause = e;
+			}
 			throw e;
 		}
+	}
+
+	/**
+	 * Whether a failure to open a file of a pack may go away on retry.
+	 * <p>
+	 * Only a {@link FileNotFoundException} for a file that still exists is
+	 * treated as transient, e.g. when the process ran out of file descriptors.
+	 * This includes a file that cannot be read for lack of permission, which
+	 * is then opened again on next use.
+	 *
+	 * @param e
+	 *            the failure
+	 * @param file
+	 *            the file
+	 * @return whether the failure may go away on retry
+	 */
+	static boolean isTransientLoadError(IOException e, File file) {
+		return e instanceof FileNotFoundException && file.exists();
 	}
 
 	private PackObjectSizeIndex objectSizeIndex() throws IOException {
@@ -863,9 +883,7 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 			openFail(e);
 			throw e;
 		} catch (FileNotFoundException fn) {
-			if (!packFile.exists()) {
-				// Failure to open an existing file may be related to a temporary lack of resources
-				// (e.g. max open files)
+			if (!isTransientLoadError(fn, packFile)) {
 				invalid = true;
 			}
 			openFail(fn);
