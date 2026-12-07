@@ -1365,7 +1365,8 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 	}
 
 	private synchronized PackBitmapIndex memoizeBitmapIndexIfNeeded() throws IOException {
-		if (invalid || bitmapIdxFile == null) {
+		PackFile file = bitmapIdxFile;
+		if (invalid || file == null) {
 			return null;
 		}
 		Optional<PackBitmapIndex> optional = bitmapIdx.getOptional();
@@ -1373,14 +1374,18 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 			return optional.get();
 		}
 		try {
-			PackBitmapIndex idx = PackBitmapIndex.open(bitmapIdxFile,
-					getIndex(), getReverseIdx());
+			PackBitmapIndex idx = PackBitmapIndex.open(file, getIndex(),
+					getReverseIdx());
 			// At this point, idx() will have set packChecksum.
 			if (Arrays.equals(packChecksum, idx.getPackChecksum())) {
 				bitmapIdx = optionally(idx);
 				return idx;
 			}
 		} catch (FileNotFoundException e) {
+			if (isTransientLoadError(e, file)) {
+				// The bitmap or primary index could not be opened for now.
+				return null;
+			}
 			// Once upon a time the bitmap or index files existed. Now one
 			// of them has been removed. Most likely an external gc has
 			// removed index, packfile or the bitmap

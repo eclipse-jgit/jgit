@@ -9,8 +9,10 @@
  */
 package org.eclipse.jgit.internal.storage.file;
 
+import static org.eclipse.jgit.internal.storage.pack.PackExt.BITMAP_INDEX;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.INDEX;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeFalse;
 
@@ -19,11 +21,13 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 
 import org.eclipse.jgit.errors.PackInvalidException;
 import org.eclipse.jgit.errors.PackMismatchException;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.junit.Test;
 
 public class PackIndexLoadErrorTest extends GcTestCase {
@@ -77,5 +81,57 @@ public class PackIndexLoadErrorTest extends GcTestCase {
 
 		assertThrows(PackMismatchException.class, () -> pack.getIndex());
 		assertThrows(PackInvalidException.class, () -> pack.getIndex());
+	}
+
+	@Test
+	public void unreadableBitmapIsOpenedAgain() throws Exception {
+		Pack pack = packWithBitmap();
+		File bitmap = pack.getPackFile().create(BITMAP_INDEX);
+		bitmap.setReadable(false);
+		try {
+			assumeFalse("cannot make the bitmap unreadable", bitmap.canRead());
+			assertNull(pack.getBitmapIndex());
+		} finally {
+			bitmap.setReadable(true);
+		}
+
+		assertNotNull(pack.getBitmapIndex());
+	}
+
+	@Test
+	public void unreadableIndexKeepsBitmap() throws Exception {
+		Pack pack = packWithBitmap();
+		File idx = pack.getPackFile().create(INDEX);
+		idx.setReadable(false);
+		try {
+			assumeFalse("cannot make the index unreadable", idx.canRead());
+			assertNull(pack.getBitmapIndex());
+		} finally {
+			idx.setReadable(true);
+		}
+
+		assertNotNull(pack.getBitmapIndex());
+	}
+
+	@Test
+	public void deletedBitmapIsForgotten() throws Exception {
+		Pack pack = packWithBitmap();
+		Path bitmap = pack.getPackFile().create(BITMAP_INDEX).toPath();
+		Path saved = bitmap.resolveSibling("saved");
+		Files.move(bitmap, saved);
+		assertNull(pack.getBitmapIndex());
+		Files.move(saved, bitmap);
+
+		assertNull(pack.getBitmapIndex());
+	}
+
+	/** Create a pack with a bitmap index, whose indexes are not loaded. */
+	private Pack packWithBitmap() throws Exception {
+		RevCommit tip = commitChain(10);
+		tr.update("refs/heads/main", tip);
+		gc.gc().get();
+		Pack pack = singlePack();
+		pack.close();
+		return pack;
 	}
 }
