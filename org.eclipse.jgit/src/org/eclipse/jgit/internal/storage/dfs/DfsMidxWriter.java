@@ -31,7 +31,6 @@ import org.eclipse.jgit.internal.storage.pack.ObjectToPack;
 import org.eclipse.jgit.internal.storage.pack.PackBitmapCalculator;
 import org.eclipse.jgit.internal.storage.pack.PackBitmapIndexWriter;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdOwnerMap;
 import org.eclipse.jgit.lib.ProgressMonitor;
@@ -167,7 +166,7 @@ public class DfsMidxWriter {
 		BitmapStats bitmapStats = BitmapStats.ZERO;
 		// TODO(ifrade): At the moment we only support bitmaps on the base
 		if (base == null && packConfig != null) {
-			bitmapStats = createAndAttachBitmaps(objdb.getRepository(),
+			bitmapStats = createAndAttachBitmaps(pm, objdb.getRepository(),
 					midxPackDesc, checksum, data, packConfig);
 		}
 		midxPackDesc.setMidxStats(new Stats(timeWritingMidx,
@@ -177,9 +176,9 @@ public class DfsMidxWriter {
 		return midxPackDesc;
 	}
 
-	private static BitmapStats createAndAttachBitmaps(DfsRepository db,
-			DfsPackDescription desc, byte[] checksum, PackIndexMerger data,
-			PackConfig cfg) throws IOException {
+	private static BitmapStats createAndAttachBitmaps(ProgressMonitor pm,
+			DfsRepository db, DfsPackDescription desc, byte[] checksum,
+			PackIndexMerger data, PackConfig cfg) throws IOException {
 		long prepareStart = System.currentTimeMillis();
 		// TODO(ifrade): Verify we duplicate the behaviour about tags of regular
 		// bitmapping
@@ -192,8 +191,7 @@ public class DfsMidxWriter {
 
 		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
 			ObjectIdOwnerMap<ObjectToPack> byId = new ObjectIdOwnerMap<>();
-			List<ObjectToPack> otps = data
-					.toObjectsToPack(NullProgressMonitor.INSTANCE, byId);
+			List<ObjectToPack> otps = data.toObjectsToPack(pm, byId);
 
 			RefAdvancerWalk adv = new RefAdvancerWalk(db,
 					c -> byId.contains(c));
@@ -207,8 +205,8 @@ public class DfsMidxWriter {
 
 			PackBitmapCalculator calculator = new PackBitmapCalculator(cfg);
 			// This will do ctx.getBitmapIndex() to reuse/copy previous bitmaps
-			calculator.calculate(ctx, NullProgressMonitor.INSTANCE, commitCount,
-					inPack, new HashSet<>(), writeBitmaps);
+			calculator.calculate(ctx, pm, commitCount, inPack, new HashSet<>(),
+					writeBitmaps);
 			long writeStart = System.currentTimeMillis();
 			long timeBuilding = writeStart - buildStart;
 

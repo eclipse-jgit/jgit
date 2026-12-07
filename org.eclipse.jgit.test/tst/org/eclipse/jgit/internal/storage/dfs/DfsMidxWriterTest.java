@@ -16,11 +16,14 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.midx.PackIndexMerger;
 import org.eclipse.jgit.lib.NullProgressMonitor;
+import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.storage.pack.PackConfig;
 import org.junit.Test;
 
@@ -153,5 +156,61 @@ public class DfsMidxWriterTest {
 		assertEquals(0, stats.timePreparingBitmaps());
 		assertEquals(0, stats.timeBuildingBitmaps());
 		assertEquals(0, stats.timeWritingBitmaps());
+	}
+
+	@Test
+	public void writeMidx_reportsProgressDuringBitmapCreation()
+			throws Exception {
+		InMemoryRepository db = new InMemoryRepository(
+				new DfsRepositoryDescription("midx_bitmap_progress"));
+		MidxTestUtils.writeCommitChain(db, "refs/heads/main", 5);
+
+		RecordingProgressMonitor pm = new RecordingProgressMonitor();
+		DfsObjDatabase odb = db.getObjectDatabase();
+		DfsMidxWriter.writeMidx(pm, odb, Arrays.asList(odb.getPacks()), null,
+				new PackConfig(db));
+
+		assertTrue(pm.tasks.contains("Writing midx chunks"));
+		assertTrue(pm.tasks.contains("Converting midx to ObjectsToPack"));
+		assertTrue(pm.tasks.contains(JGitText.get().buildingBitmaps));
+		assertEquals(pm.tasks.size(), pm.endedTasks);
+		assertTrue(pm.totalUpdates > 0);
+	}
+
+	private static final class RecordingProgressMonitor
+			implements ProgressMonitor {
+		final List<String> tasks = new ArrayList<>();
+		int endedTasks;
+		int totalUpdates;
+
+		@Override
+		public void start(int totalTasks) {
+			// no-op
+		}
+
+		@Override
+		public void beginTask(String title, int totalWork) {
+			tasks.add(title);
+		}
+
+		@Override
+		public void update(int completed) {
+			totalUpdates += completed;
+		}
+
+		@Override
+		public void endTask() {
+			endedTasks++;
+		}
+
+		@Override
+		public boolean isCancelled() {
+			return false;
+		}
+
+		@Override
+		public void showDuration(boolean enabled) {
+			// no-op
+		}
 	}
 }
