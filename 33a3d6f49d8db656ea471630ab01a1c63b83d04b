@@ -22,6 +22,30 @@
       },
       "revId": "33a3d6f49d8db656ea471630ab01a1c63b83d04b",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "25ae4a21_abcdde05",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-07T18:28:32Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "6fcc3484_a7c45f69",
+      "range": {
+        "startLine": 143,
+        "startChar": 0,
+        "endLine": 153,
+        "endChar": 2
+      },
+      "revId": "33a3d6f49d8db656ea471630ab01a1c63b83d04b",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
