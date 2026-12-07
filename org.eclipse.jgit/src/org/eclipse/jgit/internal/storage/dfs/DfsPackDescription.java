@@ -150,6 +150,7 @@ public class DfsPackDescription {
 	private PackStatistics packStats;
 	private ReftableWriter.Stats refStats;
 	private CommitGraphWriter.Stats commitGraphStats;
+	private DfsMidxWriter.Stats midxStats;
 	private int extensions;
 	private int indexVersion;
 	private long estimatedPackSize;
@@ -524,6 +525,20 @@ public class DfsPackDescription {
 
 	void setCommitGraphStats(CommitGraphWriter.Stats stats) {
 		this.commitGraphStats = stats;
+	}
+
+	/**
+	 * Get stats from writing the multipack index, if created.
+	 *
+	 * @return stats from writing the multipack index, if created.
+	 */
+	@Nullable
+	public DfsMidxWriter.Stats getMidxStats() {
+		return midxStats;
+	}
+
+	void setMidxStats(DfsMidxWriter.Stats stats) {
+		this.midxStats = stats;
 	}
 
 	/**

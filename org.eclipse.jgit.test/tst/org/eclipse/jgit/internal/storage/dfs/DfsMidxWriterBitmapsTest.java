@@ -15,6 +15,7 @@ import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_KEY_BITMAP_DISTANT_COM
 import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_PACK_SECTION;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -57,6 +58,17 @@ public class DfsMidxWriterBitmapsTest {
 
 	public DfsMidxWriterBitmapsTest(TestInput ti) {
 		this.ti = ti;
+	}
+
+	@Test
+	public void writeMidx_setsMidxStats() {
+		DfsMidxWriter.Stats stats = ti.midx().getPackDescription()
+				.getMidxStats();
+		assertNotNull(stats);
+		assertTrue(stats.timeWritingMidx() >= 0);
+		assertTrue(stats.timePreparingBitmaps() >= 0);
+		assertTrue(stats.timeBuildingBitmaps() >= 0);
+		assertTrue(stats.timeWritingBitmaps() >= 0);
 	}
 
 	@Test

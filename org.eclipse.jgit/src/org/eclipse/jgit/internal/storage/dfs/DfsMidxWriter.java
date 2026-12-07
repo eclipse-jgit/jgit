@@ -31,7 +31,6 @@ import org.eclipse.jgit.internal.storage.pack.ObjectToPack;
 import org.eclipse.jgit.internal.storage.pack.PackBitmapCalculator;
 import org.eclipse.jgit.internal.storage.pack.PackBitmapIndexWriter;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdOwnerMap;
 import org.eclipse.jgit.lib.ProgressMonitor;
@@ -46,6 +45,27 @@ import org.eclipse.jgit.util.Base64;
 public class DfsMidxWriter {
 
 	private DfsMidxWriter() {
+	}
+
+	/**
+	 * Timing statistics collected during a single multipack index write.
+	 *
+	 * @param timeWritingMidx
+	 *            time spent writing the multipack index file, in milliseconds
+	 * @param timePreparingBitmaps
+	 *            time spent preparing bitmap inputs, in milliseconds
+	 * @param timeBuildingBitmaps
+	 *            time spent calculating bitmaps, in milliseconds
+	 * @param timeWritingBitmaps
+	 *            time spent writing the bitmap index file, in milliseconds
+	 */
+	public record Stats(long timeWritingMidx, long timePreparingBitmaps,
+			long timeBuildingBitmaps, long timeWritingBitmaps) {
+	}
+
+	private record BitmapStats(long timePreparing, long timeBuilding,
+			long timeWriting) {
+		private static final BitmapStats ZERO = new BitmapStats(0, 0, 0);
 	}
 
 	/**
@@ -121,6 +141,7 @@ public class DfsMidxWriter {
 		byte[] checksum;
 
 		DfsPackDescription midxPackDesc = objdb.newPack(GC);
+		long writeMidxStart = System.currentTimeMillis();
 		try (DfsOutputStream out = objdb.writeFile(midxPackDesc,
 				MULTI_PACK_INDEX)) {
 			MultiPackIndexWriter w = new MultiPackIndexWriter();
@@ -140,33 +161,37 @@ public class DfsMidxWriter {
 				midxPackDesc.setMultiPackIndexBase(base);
 			}
 		}
+		long timeWritingMidx = System.currentTimeMillis() - writeMidxStart;
 
+		BitmapStats bitmapStats = BitmapStats.ZERO;
 		// TODO(ifrade): At the moment we only support bitmaps on the base
 		if (base == null && packConfig != null) {
-			createAndAttachBitmaps(objdb.getRepository(), midxPackDesc,
-					checksum, data, packConfig);
+			bitmapStats = createAndAttachBitmaps(pm, objdb.getRepository(),
+					midxPackDesc, checksum, data, packConfig);
 		}
+		midxPackDesc.setMidxStats(new Stats(timeWritingMidx,
+				bitmapStats.timePreparing(), bitmapStats.timeBuilding(),
+				bitmapStats.timeWriting()));
 
 		return midxPackDesc;
 	}
 
-	private static void createAndAttachBitmaps(DfsRepository db,
-			DfsPackDescription desc, byte[] checksum, PackIndexMerger data,
-			PackConfig cfg) throws IOException {
-
+	private static BitmapStats createAndAttachBitmaps(ProgressMonitor pm,
+			DfsRepository db, DfsPackDescription desc, byte[] checksum,
+			PackIndexMerger data, PackConfig cfg) throws IOException {
+		long prepareStart = System.currentTimeMillis();
 		// TODO(ifrade): Verify we duplicate the behaviour about tags of regular
 		// bitmapping
 		List<ObjectId> allHeads = db.getRefDatabase()
 				.getRefsByPrefix(Constants.R_HEADS).stream()
 				.map(r -> r.getObjectId()).filter(Objects::nonNull).toList();
 		if (allHeads.isEmpty()) {
-			return;
+			return BitmapStats.ZERO;
 		}
 
 		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
 			ObjectIdOwnerMap<ObjectToPack> byId = new ObjectIdOwnerMap<>();
-			List<ObjectToPack> otps = data
-					.toObjectsToPack(NullProgressMonitor.INSTANCE, byId);
+			List<ObjectToPack> otps = data.toObjectsToPack(pm, byId);
 
 			RefAdvancerWalk adv = new RefAdvancerWalk(db,
 					c -> byId.contains(c));
@@ -175,14 +200,22 @@ public class DfsMidxWriter {
 			PackBitmapIndexBuilder writeBitmaps = new PackBitmapIndexBuilder(
 					otps);
 			int commitCount = writeBitmaps.getCommits().cardinality();
+			long buildStart = System.currentTimeMillis();
+			long timePreparing = buildStart - prepareStart;
 
 			PackBitmapCalculator calculator = new PackBitmapCalculator(cfg);
 			// This will do ctx.getBitmapIndex() to reuse/copy previous bitmaps
-			calculator.calculate(ctx, NullProgressMonitor.INSTANCE, commitCount,
-					inPack, new HashSet<>(), writeBitmaps);
+			calculator.calculate(ctx, pm, commitCount, inPack, new HashSet<>(),
+					writeBitmaps);
+			long writeStart = System.currentTimeMillis();
+			long timeBuilding = writeStart - buildStart;
+
 			PackBitmapIndexWriter pbiWriter = db.getObjectDatabase()
 					.getPackBitmapIndexWriter(desc);
 			pbiWriter.write(writeBitmaps, checksum);
+			long timeWriting = System.currentTimeMillis() - writeStart;
+
+			return new BitmapStats(timePreparing, timeBuilding, timeWriting);
 		}
 	}
 
