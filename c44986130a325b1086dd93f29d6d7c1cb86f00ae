@@ -46,6 +46,30 @@
       },
       "revId": "c44986130a325b1086dd93f29d6d7c1cb86f00ae",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7bbfbb39_fb485f56",
+        "filename": "org.eclipse.jgit.ssh.apache.test/tst/org/eclipse/jgit/internal/transport/sshd/SshdSessionListenerAdapterIntegrationTest.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 38,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-07T23:05:28Z",
+      "side": 1,
+      "message": "https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264911",
+      "parentUuid": "b3ddcb04_a59cc290",
+      "range": {
+        "startLine": 38,
+        "startChar": 13,
+        "endLine": 38,
+        "endChar": 54
+      },
+      "revId": "c44986130a325b1086dd93f29d6d7c1cb86f00ae",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ],
   "submitRequirementResults": []
