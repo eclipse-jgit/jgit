@@ -24,7 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.server.SshServer;
 import org.eclipse.jgit.transport.sshd.SshdSessionContext;
 import org.eclipse.jgit.transport.sshd.SshdSessionListener;
@@ -97,6 +99,8 @@ public class SshdSessionListenerAdapterIntegrationTest {
 
 	private static SshClient createClient(SshdSessionListener listener) {
 		SshClient client = SshClient.setUpDefaultClient();
+		client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+		client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
 		client.addSessionListener(new SshdSessionListenerAdapter(listener));
 		return client;
 	}
