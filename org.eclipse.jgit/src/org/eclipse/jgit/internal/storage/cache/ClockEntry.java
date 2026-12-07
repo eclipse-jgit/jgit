@@ -86,9 +86,18 @@ public class ClockEntry<T> {
 		return 1;
 	}
 
-	/** Mark the entry as recently used. */
+	/**
+	 * Mark the entry as recently used.
+	 * <p>
+	 * Does not write to the entry if it is already at its hot limit, so that
+	 * threads using a hot entry do not contend on it.
+	 */
 	public void markHotter() {
-		hotCount = Math.min(hotLimit(), hotCount + 1);
+		int c = hotCount;
+		int n = Math.min(hotLimit(), c + 1);
+		if (n != c) {
+			hotCount = n;
+		}
 	}
 
 	/** Mark the entry as used less recently. */
