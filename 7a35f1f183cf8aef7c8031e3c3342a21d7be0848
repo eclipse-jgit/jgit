@@ -116,6 +116,24 @@
       "parentUuid": "7caacfda_a8d422bf",
       "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8b33498a_48f0bd5c",
+        "filename": "org.eclipse.jgit.ssh.apache/src/org/eclipse/jgit/transport/sshd/SshdSessionContext.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 26,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-07T16:45:24Z",
+      "side": 1,
+      "message": "After moving stuff in the next PR to a different package, the builder in this class had to be changed to public, so my last comment doesn\u0027t apply anymore, but still the first one applies. Let me know if you prefer a record or the current implementation that doesn\u0027t have a long, hard to evolve constructor",
+      "parentUuid": "1e60a53a_8522405b",
+      "revId": "7a35f1f183cf8aef7c8031e3c3342a21d7be0848",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
