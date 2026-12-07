@@ -16,14 +16,20 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeFalse;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -33,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.eclipse.jgit.errors.PackInvalidException;
 import org.eclipse.jgit.internal.storage.pack.PackWriter;
 import org.eclipse.jgit.junit.LocalDiskRepositoryTestCase;
 import org.eclipse.jgit.junit.TestRepository;
@@ -112,6 +119,39 @@ public class PackMidxTest extends LocalDiskRepositoryTestCase {
 		assertNotSame(ridx, reloadedRidx);
 		assertEquals(offsetOfA, reloadedIdx.findOffset(objs.commitA));
 		assertEquals(objs.commitA, reloadedRidx.findObject(offsetOfA));
+	}
+
+	@Test
+	public void midx_unreadableMidxDoesNotInvalidateMidx() throws Exception {
+		TestRepoObjects objs = createThreePacks();
+		PackMidx midx = writeAndOpenMidxAllPacks();
+		File file = midx.getPackFile();
+		file.setReadable(false);
+		try {
+			assumeFalse("cannot make the midx unreadable", file.canRead());
+			assertThrows(UncheckedIOException.class, () -> midx.getIndex());
+		} finally {
+			file.setReadable(true);
+		}
+
+		assertTrue(midx.hasObject(objs.commitA));
+	}
+
+	@Test
+	public void midx_corruptMidxInvalidatesMidx() throws Exception {
+		createThreePacks();
+		PackMidx midx = writeAndOpenMidxAllPacks();
+		File file = midx.getPackFile();
+		file.setWritable(true);
+		try (FileChannel c = FileChannel.open(file.toPath(),
+				StandardOpenOption.WRITE)) {
+			c.write(ByteBuffer.wrap(new byte[] { 'X', 'X', 'X', 'X' }), 0);
+		}
+
+		assertThrows(UncheckedIOException.class, () -> midx.getIndex());
+		UncheckedIOException e = assertThrows(UncheckedIOException.class,
+				() -> midx.getIndex());
+		assertTrue(e.getCause() instanceof PackInvalidException);
 	}
 
 	@Test

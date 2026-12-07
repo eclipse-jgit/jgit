@@ -14,7 +14,9 @@ import static org.junit.Assert.assertEquals;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.jgit.internal.storage.file.GC.RepoStatistics;
 import org.eclipse.jgit.junit.LocalDiskRepositoryTestCase;
@@ -22,6 +24,7 @@ import org.eclipse.jgit.junit.RepositoryTestCase;
 import org.eclipse.jgit.junit.TestRepository;
 import org.eclipse.jgit.junit.TestRepository.CommitBuilder;
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.junit.After;
@@ -141,5 +144,49 @@ public abstract class GcTestCase extends LocalDiskRepositoryTestCase {
 				repo.getObjectDatabase().getPacks());
 		assertEquals(1, packs.size());
 		return packs.get(0);
+	}
+
+	private int packCount;
+
+	/**
+	 * Insert blobs into a new pack, without loading any index of the pack.
+	 * <p>
+	 * The content of blob {@code i} of the {@code n}th inserted pack is
+	 * {@link #packContent(int, int) packContent(n, i)}.
+	 *
+	 * @param blobs
+	 *            number of blobs
+	 * @return the new pack
+	 * @throws Exception
+	 *             if an error occurred
+	 */
+	protected Pack insertPack(int blobs) throws Exception {
+		int n = packCount++;
+		Set<Pack> before = new HashSet<>(repo.getObjectDatabase().getPacks());
+		try (PackInserter ins = repo.getObjectDatabase().newPackInserter()) {
+			ins.checkExisting(false);
+			for (int i = 0; i < blobs; i++) {
+				ins.insert(Constants.OBJ_BLOB,
+						Constants.encode(packContent(n, i)));
+			}
+			ins.flush();
+		}
+		List<Pack> added = new ArrayList<>(repo.getObjectDatabase().getPacks());
+		added.removeAll(before);
+		assertEquals(1, added.size());
+		return added.get(0);
+	}
+
+	/**
+	 * Get the content of a blob inserted by {@link #insertPack(int)}.
+	 *
+	 * @param pack
+	 *            number of the inserted pack, from 0
+	 * @param blob
+	 *            number of the blob in the pack, from 0
+	 * @return the content of the blob
+	 */
+	protected static String packContent(int pack, int blob) {
+		return "pack " + pack + " blob " + blob;
 	}
 }

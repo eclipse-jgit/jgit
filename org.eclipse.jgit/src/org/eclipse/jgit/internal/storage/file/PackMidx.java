@@ -370,8 +370,10 @@ public class PackMidx extends Pack {
 			midx = optionally(loadedMidx);
 			return loadedMidx;
 		} catch (IOException e) {
-			setInvalid();
-			invalidatingCause = e;
+			if (!isTransientLoadError(e, getPackFile())) {
+				setInvalid();
+				invalidatingCause = e;
+			}
 			throw e;
 		}
 	}
