@@ -16,6 +16,24 @@
       "message": "I think these new classes could be in package `org.eclipse.jgit.internal.transport.sshd` like other bridge classes, for instance `PasswordProviderWrapper`.",
       "revId": "38ccbe751123fb96d406f6fb172597238f17f3d0",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "9776719e_1c9a4db0",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1040187
+      },
+      "writtenOn": "2026-12-07T16:38:35Z",
+      "side": 1,
+      "message": "I moved all non public classes there, but it also means that the public class will get a public Builder or Constructor so it can get created in the `internal` package",
+      "parentUuid": "897aa25c_29c8d00e",
+      "revId": "38ccbe751123fb96d406f6fb172597238f17f3d0",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
