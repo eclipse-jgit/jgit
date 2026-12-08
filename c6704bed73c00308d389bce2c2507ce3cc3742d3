@@ -16,6 +16,24 @@
       "message": "I don\u0027t understand this search.\n\nWe have a midx with packs (0, 1, 2, 3, 4). If 3 is the preferred pack in the ridx we will have all objects of each pack in this order (3, 0, 1, 2, 4). Is it so or I misunderstand the ridx?\n\nIn that case, if the needle is (2, 100) and mid is (3, 8000) (because e.g. pack 3 has a lot of objects and the middle object is in pack 3), cmp is -1 and this will continue the search on the \"left\" side, never finding the needle.",
       "revId": "c6704bed73c00308d389bce2c2507ce3cc3742d3",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "0c9cbf40_0c24b54f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexV1.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 464,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-08T03:48:36Z",
+      "side": 1,
+      "message": "Your understanding of RIDX ordering is correct: (3, 0, 1, 2, 4).\n\nIn your example, `needle.compareTo(result)` initially returns -1, but the preferred-pack check overrides it to +1: `needlePreferred` is false and `resultPreferred` is true. The search therefore continues right and finds (2, 100).\n\nI added `jgit_findBitmapPosition_midpointInPreferredPack` test in the latest patch set, reproducing your exact example with (3, 8000) as the initial midpoint. It passes with the implementation unchanged.\n\nWould putting the preferred-pack comparison first make this easier to follow? For example:\n\n```\n-               int cmp \u003d needle.compareTo(result);\n-               // A BTMP range needs no preferred-pack comparison (-1), nor\n-               // does a whole RIDX whose preferred pack already has ID 0.\n-               if (preferredPack \u003e 0) {\n-                   boolean needlePreferred \u003d needle.getPackId() \u003d\u003d preferredPack;\n-                   boolean resultPreferred \u003d result.getPackId() \u003d\u003d preferredPack;\n-                   if (needlePreferred !\u003d resultPreferred) {\n-                       cmp \u003d needlePreferred ? -1 : 1;\n-                   }\n+               boolean needlePreferred \u003d needle.getPackId() \u003d\u003d preferredPack;\n+               boolean resultPreferred \u003d result.getPackId() \u003d\u003d preferredPack;\n+               int cmp;\n+               if (preferredPack \u003e 0 \u0026\u0026 needlePreferred !\u003d resultPreferred) {\n+                   // The preferred pack precedes every other pack in RIDX.\n+                   cmp \u003d needlePreferred ? -1 : 1;\n+               } else {\n+                   cmp \u003d needle.compareTo(result);\n                }\n```",
+      "parentUuid": "b382bb08_7255c80e",
+      "revId": "c6704bed73c00308d389bce2c2507ce3cc3742d3",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
