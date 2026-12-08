@@ -134,6 +134,24 @@
       "parentUuid": "1ff33243_5782c4a5",
       "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b6872381_8338f8fb",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-08T14:39:19Z",
+      "side": 1,
+      "message": "Thanks for this finding! Since this problem already existed in the CommitMsgHook, I\u0027ve decided to fix this as a separate change in https://review.gerrithub.io/c/eclipse-jgit/jgit/+/1264923",
+      "parentUuid": "40244828_f438e0c6",
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
