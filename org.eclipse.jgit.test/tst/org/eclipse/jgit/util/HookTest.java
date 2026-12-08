@@ -32,7 +32,9 @@ import org.eclipse.jgit.hooks.PreCommitHook;
 import org.eclipse.jgit.junit.JGitTestUtil;
 import org.eclipse.jgit.junit.RepositoryTestCase;
 import org.eclipse.jgit.lib.ConfigConstants;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.ReceiveCommand;
@@ -143,6 +145,44 @@ public class HookTest extends RepositoryTestCase {
 		RevCommit revCommit = git.commit().setMessage("commit")
 				.setHookOutputStream(new PrintStream(out)).call();
 		assertEquals("new message\n", revCommit.getFullMessage());
+	}
+
+	@Test
+	public void testCommitMsgHookWithGitDirOutsideWorkTree() throws Exception {
+		assumeSupportedPlatform();
+
+		Repository repo = createRepositoryWithGitDirOutsideWorkTree();
+		writeHookFile(repo, CommitMsgHook.NAME,
+				"#!/bin/sh\necho \"$1\"\necho \"new message\" > \"$1\"\nexit 0");
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		RevCommit revCommit = commitFile(repo, out);
+		assertEquals(absoluteCommitEditMsgPath(repo) + "\n",
+				out.toString(UTF_8));
+		assertEquals("new message\n", revCommit.getFullMessage());
+	}
+
+	private Repository createRepositoryWithGitDirOutsideWorkTree()
+			throws Exception {
+		File workTree = createTempDirectory("worktree");
+		File gitDir = createTempDirectory("gitdir");
+		Repository repo = Git.init().setDirectory(workTree).setGitDir(gitDir)
+				.call().getRepository();
+		addRepoToClose(repo);
+		return repo;
+	}
+
+	private static RevCommit commitFile(Repository repo,
+			ByteArrayOutputStream hookOut) throws Exception {
+		JGitTestUtil.write(new File(repo.getWorkTree(), "a.txt"), "content");
+		Git git = Git.wrap(repo);
+		git.add().addFilepattern("a.txt").call();
+		return git.commit().setMessage("commit")
+				.setHookOutputStream(new PrintStream(hookOut)).call();
+	}
+
+	private static String absoluteCommitEditMsgPath(Repository repo) {
+		return new File(repo.getDirectory(), Constants.COMMIT_EDITMSG)
+				.getAbsolutePath().replace(File.separatorChar, '/');
 	}
 
 	@Test
@@ -383,6 +423,15 @@ public class HookTest extends RepositoryTestCase {
 	private File writeHookFile(String name, String data)
 			throws IOException {
 		File path = new File(db.getWorkTree() + "/.git/hooks/", name);
+		JGitTestUtil.write(path, data);
+		FS.DETECTED.setExecute(path, true);
+		return path;
+	}
+
+	private static File writeHookFile(Repository repo, String name,
+			String data) throws IOException {
+		File path = new File(new File(repo.getDirectory(), Constants.HOOKS),
+				name);
 		JGitTestUtil.write(path, data);
 		FS.DETECTED.setExecute(path, true);
 		return path;

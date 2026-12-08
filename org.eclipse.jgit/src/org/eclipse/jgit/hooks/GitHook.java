@@ -10,11 +10,13 @@
 package org.eclipse.jgit.hooks;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.concurrent.Callable;
 
 import org.eclipse.jgit.api.errors.AbortedByHookException;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.ProcessResult;
@@ -209,6 +211,30 @@ public abstract class GitHook<T> implements Callable<T> {
 			fs = FS.DETECTED;
 		}
 		return fs.findHook(getRepository(), getHookName()) != null;
+	}
+
+	/**
+	 * Determines the path of the COMMIT_EDITMSG file to pass to a hook. Like
+	 * native git, the path is relative to the work tree if the file is inside
+	 * it, and absolute otherwise, e.g. in a linked worktree or with a separate
+	 * git directory.
+	 *
+	 * @param repository
+	 *            the repository
+	 * @return the path, using '/' as separator, or {@code null} if the
+	 *         repository has no git directory or is bare
+	 */
+	static String getCommitEditMessageFilePath(Repository repository) {
+		File gitDir = repository.getDirectory();
+		if (gitDir == null || repository.isBare()) {
+			return null;
+		}
+		File file = new File(gitDir, Constants.COMMIT_EDITMSG);
+		String path = Repository.stripWorkDir(repository.getWorkTree(), file);
+		if (path.isEmpty()) {
+			path = file.getAbsolutePath().replace(File.separatorChar, '/');
+		}
+		return path;
 	}
 
 }
