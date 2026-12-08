@@ -16,6 +16,24 @@
       "message": "I\u0027m not familiar with this code, but I would guess that this is in many hotpaths, and that re-creating this each time is expensive. Would it make more sense to wrap these in Optionallys? instead?",
       "revId": "0c542cfcf766a94e59c79d1ee517dcf2b281fd50",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "75f3a8f7_95d2c34f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackMidx.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-08T08:26:50Z",
+      "side": 1,
+      "message": "Thanks, good question. I checked the callers. PackMidx overrides every per-object lookup (hasObject, get, resolve, findObjectForOffset, getObjectSize, representation) to go straight to getMidx(), and Pack\u0027s private idx() doesn\u0027t call the virtual getIndex(). That leaves only callers that get the index once per pack per operation and then use it: iterator(), loading the bitmap/reverse index, GC, ObjectDirectory\u0027s object count, MidxWriter and PackObjectSizeIndexHelper. The wrapper itself is just two fields (midx + offset calculator) and does no work in the constructor, so each call costs about the same as the Optional that Pack.idx() already allocates per call in soft-ref mode. DfsPackFileMidx does the same thing and returns a new MidxPackIndex/MidxReverseIndex on every call.\n\nAbout caching them in Optionallys: in soft-ref mode each SoftReference is cleared independently, so a cached view could keep the MultiPackIndex reachable after the midx Optionally drops it, and getMidx() would then load a second copy. That\u0027s the problem this change fixes. If we want to avoid the allocation anyway, the safe version is one Optionally holding the midx and both views. I can do that if you\u0027d like, but I don\u0027t think the extra code pays off here.",
+      "parentUuid": "631d112d_c77aafb5",
+      "revId": "0c542cfcf766a94e59c79d1ee517dcf2b281fd50",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
