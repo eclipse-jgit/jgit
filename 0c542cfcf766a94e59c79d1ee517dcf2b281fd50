@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "631d112d_c77aafb5",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackMidx.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-08T02:17:05Z",
+      "side": 1,
+      "message": "I\u0027m not familiar with this code, but I would guess that this is in many hotpaths, and that re-creating this each time is expensive. Would it make more sense to wrap these in Optionallys? instead?",
+      "revId": "0c542cfcf766a94e59c79d1ee517dcf2b281fd50",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
