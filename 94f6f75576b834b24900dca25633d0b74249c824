@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1782d6ac_a18a8078",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/PendingGenerator.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 131,
+      "author": {
+        "id": 1022030
+      },
+      "writtenOn": "2026-12-08T16:50:21Z",
+      "side": 1,
+      "message": "It seems like we should only be doing this when `PackWriter.isIgnoreMissingUninteresting() \u003d\u003d true`, since that\u0027s a specific flag we have (though maybe it\u0027s only there for tests since it\u0027s not set anywhere else and it defaults to `true`?).",
+      "revId": "94f6f75576b834b24900dca25633d0b74249c824",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
