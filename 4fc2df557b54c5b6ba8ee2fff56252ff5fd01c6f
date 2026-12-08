@@ -59,6 +59,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "06803baa_fc095ff2",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 30,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-08T13:48:20Z",
+      "side": 1,
+      "message": "Even for amended commits, JGit requires an explicit message (e.g. calling `git.commit().setAmend(true).call()` without `.setMessage(\"some text\")` will always fail). In such cases (which are analogous to `git commit --amend -m`), git will prefer the MESSAGE source and not pass the additional hash argument. So currently, JGit will never pass the COMMIT source to the hook and thus will never pass the additional hash argument either.",
+      "parentUuid": "cffabb46_587def8e",
+      "range": {
+        "startLine": 28,
+        "startChar": 3,
+        "endLine": 30,
+        "endChar": 29
+      },
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "20d8ea46_51aefcaf",
