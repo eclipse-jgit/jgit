@@ -20,6 +20,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "181adc65_06f4f156",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 171,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-08T01:15:07Z",
+      "side": 1,
+      "message": "Would you prefer the numberOfParentsToCheck break statement to come at the end of the loop? That would be equivalent since the while loop already checks numberOfParentsToCheck before the first iteration. We could also move the counter increments to after the parents.add call so most of the counter logic is in 1 place.\n\nI think we still have to do the nonGraphParentsChecked \u003e\u003d maxNonGraphParents continue before parsing headers though.",
+      "parentUuid": "841cb6db_c33d73b5",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "3cf79264_6573355f",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
         "patchSetId": 6
@@ -37,6 +55,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "afe82160_c1f9c712",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 179,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-08T01:15:07Z",
+      "side": 1,
+      "message": "We don\u0027t increment nonGraphParentsChecked because we are not adding it to the parents queue (and it doesn\u0027t matter anyways, since it will never be less than maxNonGraphParents either way).\n\nThe kind of suspect thing here is that we continue searching for inCommitGraph parents. The idea is that in a merge heavy tree these parents may be descendants of the merge base of the pushed commit, so there is a chance we won\u0027t have to fallback to advertisedHaves. In linear trees, the queue is empty at this stage so the next iteration will exit the loop.\n\n\u003e  we follow parents until we hit either maxParents or maxNonGraphParents\n\nWe keep going after maxNonGraphParents in the hope of finding more parents that are in the graph. We break after maxParents.",
+      "parentUuid": "3cf79264_6573355f",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "c8393ce1_402c6bf7",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
         "patchSetId": 6
@@ -48,6 +84,24 @@
       "writtenOn": "2026-12-07T23:41:14Z",
       "side": 1,
       "message": "return CommitGraph.EMPTY and we don\u0027t need to check commitGraph !\u003d null (same for the catch below)",
+      "revId": "02cca2eb938e73be63a61868d0b492892d499288",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0dddc50e_c0fa154d",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/transport/connectivity/IterativeConnectivityChecker.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 195,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-08T01:15:07Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "c8393ce1_402c6bf7",
       "revId": "02cca2eb938e73be63a61868d0b492892d499288",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
