@@ -16,6 +16,24 @@
       "message": "This change sounds like it has both a refactor and behavior changes in it? Best to split this into multiple changes, each with one concern?",
       "revId": "e6629a5de05625b616f41f41f0c868604b4a7ecd",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "72b77f24_743f56a2",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 19,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-08T13:12:18Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "88db5195_df9892d5",
+      "revId": "e6629a5de05625b616f41f41f0c868604b4a7ecd",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
