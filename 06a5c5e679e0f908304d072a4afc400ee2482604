@@ -22,6 +22,30 @@
       },
       "revId": "06a5c5e679e0f908304d072a4afc400ee2482604",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0b3df8a6_9e296d7f",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CommitCommand.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 385,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-08T13:02:35Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "d81ffaad_48687018",
+      "range": {
+        "startLine": 383,
+        "startChar": 0,
+        "endLine": 385,
+        "endChar": 4
+      },
+      "revId": "06a5c5e679e0f908304d072a4afc400ee2482604",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
