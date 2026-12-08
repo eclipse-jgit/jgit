@@ -18,6 +18,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "05e959b5_697c9f4c",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CommitCommand.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 290,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-08T13:26:11Z",
+      "side": 1,
+      "message": "I think it\u0027s ok to keep the current implementation here since this is pre-existing behavior as you\u0027ve said. prepare-commit-msg handles the whitespace-only and null message case, commit-msg hook only ever handled the null message case. If this is required in the future, it\u0027s easy to add this later on.",
+      "parentUuid": "ec77374b_2280991f",
+      "revId": "4fc2df557b54c5b6ba8ee2fff56252ff5fd01c6f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "cffabb46_587def8e",
