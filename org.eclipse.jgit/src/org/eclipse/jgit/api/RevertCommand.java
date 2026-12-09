@@ -22,6 +22,7 @@ import java.util.Map;
 
 import org.eclipse.jgit.api.MergeCommand.ConflictStyle;
 import org.eclipse.jgit.api.MergeResult.MergeStatus;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.api.errors.ConcurrentRefUpdateException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
@@ -35,6 +36,7 @@ import org.eclipse.jgit.events.WorkingTreeModifiedEvent;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.AnyObjectId;
 import org.eclipse.jgit.lib.CommitConfig;
+import org.eclipse.jgit.lib.CommitConfig.CleanupMode;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -62,6 +64,48 @@ import org.eclipse.jgit.treewalk.FileTreeIterator;
  *      >Git documentation about revert</a>
  */
 public class RevertCommand extends GitCommand<RevCommit> {
+
+	/**
+	 * Operations on a revert that stopped, e.g. because of conflicts.
+	 *
+	 * @see RevertCommand#setOperation(Operation)
+	 * @since 8.1
+	 */
+	public enum Operation {
+		/**
+		 * Commits the resolved conflicts with the message from
+		 * {@code MERGE_MSG}, then reverts the commits that are still left. If
+		 * the user has already committed the resolution, or dropped it (e.g.
+		 * with {@code git reset --merge}), only the remaining commits are
+		 * reverted.
+		 */
+		CONTINUE,
+
+		/**
+		 * Drops the changes of the commit the revert stopped at, keeping local
+		 * changes in the working tree, then reverts the commits that are still
+		 * left.
+		 */
+		SKIP,
+
+		/**
+		 * Restores HEAD, index and working tree to how they were before the
+		 * revert started. HEAD is not moved if it was changed after the revert
+		 * stopped, e.g. by committing.
+		 */
+		ABORT,
+
+		/**
+		 * Forgets about the revert in progress and keeps HEAD, index and
+		 * working tree as they are.
+		 */
+		QUIT
+	}
+
+	private Operation operation;
+
+	private boolean headMovedOnAbort;
+
 	private List<Ref> commits = new ArrayList<>();
 
 	private String ourCommitName = null;
@@ -107,6 +151,27 @@ public class RevertCommand extends GitCommand<RevCommit> {
 		checkCallable();
 
 		try (RevWalk revWalk = new RevWalk(repo)) {
+			if (operation != null) {
+				if (!commits.isEmpty()) {
+					throw new JGitInternalException(MessageFormat.format(
+							JGitText.get().illegalCombinationOfArguments,
+							operation.name(), "include")); //$NON-NLS-1$
+				}
+				switch (operation) {
+				case CONTINUE:
+					return continueRevert(revWalk);
+				case SKIP:
+					return skip(revWalk);
+				case ABORT:
+					headMovedOnAbort = !Sequencer.abort(repo);
+					return parseHead(revWalk);
+				case QUIT:
+					Sequencer.quit(repo);
+					return parseHead(revWalk);
+				default:
+					throw new IllegalStateException(operation.name());
+				}
+			}
 			return start(revWalk);
 		} catch (IOException e) {
 			throw new JGitInternalException(
@@ -279,6 +344,116 @@ public class RevertCommand extends GitCommand<RevCommit> {
 		return newHead;
 	}
 
+	private RevCommit continueRevert(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		if (!SequencerState.isInProgress(repo)) {
+			// a single-commit revert that stopped
+			ObjectId revertHead = repo.readRevertHead();
+			if (revertHead == null) {
+				throw new WrongRepositoryStateException(
+						JGitText.get().noRevertInProgress);
+			}
+			RevCommit newHead = commitResolved(revWalk, revertHead);
+			revertedRefs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					revertHead.name(), revertHead));
+			return newHead;
+		}
+
+		List<SequencerState.TodoLine> todo = SequencerState.readTodo(repo);
+		Sequencer.checkAction(todo, SequencerState.Action.REVERT);
+		if (repo.readCherryPickHead() != null) {
+			throw new WrongRepositoryStateException(
+					JGitText.get().cannotRevertDuringCherryPick);
+		}
+		restoreOptions();
+
+		// The first todo line is the commit the sequence stopped at. Without
+		// REVERT_HEAD it has been dealt with already: committed by the user,
+		// or dropped by a reset or "--skip". Like native git, this also
+		// drops a commit whose step failed before it was applied.
+		ObjectId revertHead = repo.readRevertHead();
+		if (revertHead != null) {
+			commitResolved(revWalk, revertHead);
+			revertedRefs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					revertHead.name(), revertHead));
+		}
+		RevCommit head = revWalk.parseCommit(repo.resolve(Constants.HEAD));
+		Sequencer.checkIndexMatchesHead(repo, head);
+
+		List<Ref> refs = new ArrayList<>();
+		List<RevCommit> toRevert = new ArrayList<>();
+		for (SequencerState.TodoLine line : todo
+				.subList(Math.min(1, todo.size()), todo.size())) {
+			refs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					line.commitId.name(), line.commitId));
+			toRevert.add(revWalk.parseCommit(line.commitId));
+		}
+		return revertCommits(revWalk, head, refs, toRevert, true);
+	}
+
+	private RevCommit skip(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		if (repo.readRevertHead() == null) {
+			if (SequencerState
+					.readAction(repo) != SequencerState.Action.REVERT) {
+				throw new WrongRepositoryStateException(
+						JGitText.get().noRevertInProgress);
+			}
+			if (!Sequencer.isRollbackSafe(repo)) {
+				// the user committed the stopped commit already
+				throw new WrongRepositoryStateException(
+						JGitText.get().nothingToSkip);
+			}
+		}
+		new ResetCommand(repo).setMode(ResetType.MERGE)
+				.setRef(Constants.HEAD).call();
+		if (!SequencerState.isInProgress(repo)) {
+			return parseHead(revWalk);
+		}
+		return continueRevert(revWalk);
+	}
+
+	// Commits the resolution of the commit the revert stopped at, using the
+	// message from MERGE_MSG.
+	private RevCommit commitResolved(RevWalk revWalk, ObjectId revertHead)
+			throws GitAPIException, IOException {
+		RevCommit srcCommit = revWalk.parseCommit(revertHead);
+		String defaultMessage = revertMessage(srcCommit);
+		String message = repo.readMergeCommitMsg();
+		if (message == null) {
+			message = defaultMessage;
+		} else {
+			// strip the list of conflicts; with core.commentChar=auto the
+			// comment character was chosen for the original message
+			CommitConfig cfg = repo.getConfig().get(CommitConfig.KEY);
+			message = CommitConfig.cleanText(message, CleanupMode.STRIP,
+					cfg.getCommentChar(defaultMessage));
+		}
+		try (Git git = new Git(getRepository())) {
+			return git.commit().setMessage(message)
+					.setInsertChangeId(insertChangeId)
+					.setReflogComment(
+							"revert: " + revertShortMessage(srcCommit)) //$NON-NLS-1$
+					.setAllowEmpty(false).call();
+		}
+	}
+
+	// Continues with the options recorded when the sequence was started
+	private void restoreOptions() throws IOException {
+		SequencerState.Options opts = SequencerState.readOpts(repo);
+		if (opts.strategy != null) {
+			MergeStrategy s = MergeStrategy.get(opts.strategy);
+			if (s != null) {
+				strategy = s;
+			}
+		}
+	}
+
+	private RevCommit parseHead(RevWalk revWalk) throws IOException {
+		ObjectId head = repo.resolve(Constants.HEAD);
+		return head == null ? null : revWalk.parseCommit(head);
+	}
+
 	private static String revertShortMessage(RevCommit srcCommit) {
 		return "Revert \"" //$NON-NLS-1$
 				+ srcCommit.getFirstMessageLine() + '"';
@@ -326,6 +501,50 @@ public class RevertCommand extends GitCommand<RevCommit> {
 	public RevertCommand include(String name, AnyObjectId commit) {
 		return include(new ObjectIdRef.Unpeeled(Storage.LOOSE, name,
 				commit.copy()));
+	}
+
+	/**
+	 * Sets the operation to perform on a revert that stopped, instead of
+	 * starting a new one. A revert of several commits keeps the commits still
+	 * to revert in {@code $GIT_DIR/sequencer}, in the same format native Git
+	 * uses, so a revert started by native Git can be continued with JGit and
+	 * vice versa.
+	 * <p>
+	 * No commits must be {@link #include(Ref) included} when an operation is
+	 * set. {@link Operation#CONTINUE} and {@link Operation#SKIP} use the merge
+	 * strategy recorded when the revert was started; all other options are
+	 * taken from this command.
+	 * </p>
+	 * <p>
+	 * {@link #call()} returns the new HEAD, or {@code null} if
+	 * {@link Operation#CONTINUE} or {@link Operation#SKIP} stopped again;
+	 * {@link #getRevertedRefs()}, {@link #getFailingResult()} and
+	 * {@link #getUnmergedPaths()} report on the commits reverted by this call.
+	 * </p>
+	 *
+	 * @param operation
+	 *            the operation, or {@code null} to start a new revert (the
+	 *            default)
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public RevertCommand setOperation(Operation operation) {
+		checkCallable();
+		this.operation = operation;
+		return this;
+	}
+
+	/**
+	 * Tells whether {@link Operation#ABORT} left HEAD, index and working tree
+	 * alone because HEAD had been moved since the revert stopped, e.g. by
+	 * committing. The revert is ended in that case as well.
+	 *
+	 * @return {@code true} if the abort did not rewind HEAD; {@code false} if
+	 *         it did, or if no abort was run
+	 * @since 8.1
+	 */
+	public boolean isHeadMovedOnAbort() {
+		return headMovedOnAbort;
 	}
 
 	/**
