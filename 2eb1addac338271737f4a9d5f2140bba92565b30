@@ -24,6 +24,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "c50b20cc_e72423f6",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 574,
+      "author": {
+        "id": 1040203
+      },
+      "writtenOn": "2026-12-09T17:18:38Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "9257e0bb_c38d6a4a",
+      "range": {
+        "startLine": 568,
+        "startChar": 0,
+        "endLine": 574,
+        "endChar": 4
+      },
+      "revId": "2eb1addac338271737f4a9d5f2140bba92565b30",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "28e010e9_afd2f9ae",
@@ -37,6 +61,24 @@
       "writtenOn": "2026-12-08T14:14:09Z",
       "side": 1,
       "message": "This only catches the exact type, but with an external smudge filter `runExternalFilterCommand` wraps it as `IOException(FilterFailedException(CheckoutLimitExceededException))`. In that case files merged earlier stay in the work tree while index and HEAD are still at ours. Could we just catch `IOException` here (`revertModifiedFiles` is a no-op once the index is written)?",
+      "revId": "2eb1addac338271737f4a9d5f2140bba92565b30",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c50f3698_1294ba9b",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/merge/ResolveMerger.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 2003,
+      "author": {
+        "id": 1040203
+      },
+      "writtenOn": "2026-12-09T17:18:38Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "28e010e9_afd2f9ae",
       "revId": "2eb1addac338271737f4a9d5f2140bba92565b30",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
