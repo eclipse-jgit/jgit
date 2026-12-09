@@ -16,8 +16,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -983,6 +985,37 @@ public class PatchApplierTest {
 		@Test
 		public void testDotGit2() throws Exception {
 			dotGitTest("dotgit2");
+		}
+
+		@Test
+		public void testIndexUnlockedOnIOException() throws Exception {
+			addFile("a.txt", "a\n".getBytes(StandardCharsets.UTF_8));
+			try (Git git = new Git(db)) {
+				git.commit().setMessage("add a.txt").call();
+			}
+			// Replace the file by a non-empty directory so that deleting it
+			// fails with an IOException.
+			File a = new File(db.getWorkTree(), "a.txt");
+			assertTrue(a.delete());
+			assertTrue(new File(a, "child").mkdirs());
+
+			String patchText = "diff --git a/a.txt b/a.txt\n" //
+					+ "deleted file mode 100644\n" //
+					+ "index 7898192..0000000\n" //
+					+ "--- a/a.txt\n" //
+					+ "+++ /dev/null\n" //
+					+ "@@ -1 +0,0 @@\n" //
+					+ "-a\n";
+			Patch patch = new Patch();
+			patch.parse(new ByteArrayInputStream(
+					patchText.getBytes(StandardCharsets.UTF_8)));
+
+			assertThrows(IOException.class,
+					() -> new PatchApplier(db).applyPatch(patch));
+
+			assertFalse("index.lock should have been released",
+					new File(db.getDirectory(), "index.lock").exists());
+			db.lockDirCache().unlock();
 		}
 	}
 }
