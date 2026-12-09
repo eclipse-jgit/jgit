@@ -3,6 +3,29 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "bbbf4bed_5a1e8da2",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/internal/storage/file/PackWriterTest.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 612,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-09T13:18:16Z",
+      "side": 1,
+      "message": "this local variable hides a field of the same name and type",
+      "range": {
+        "startLine": 612,
+        "startChar": 11,
+        "endLine": 612,
+        "endChar": 19
+      },
+      "revId": "94f6f75576b834b24900dca25633d0b74249c824",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "1782d6ac_a18a8078",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/PendingGenerator.java",
         "patchSetId": 1
@@ -14,6 +37,24 @@
       "writtenOn": "2026-12-08T16:50:21Z",
       "side": 1,
       "message": "It seems like we should only be doing this when `PackWriter.isIgnoreMissingUninteresting() \u003d\u003d true`, since that\u0027s a specific flag we have (though maybe it\u0027s only there for tests since it\u0027s not set anywhere else and it defaults to `true`?).",
+      "revId": "94f6f75576b834b24900dca25633d0b74249c824",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "d5b1b5a4_837dafe9",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/PendingGenerator.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 131,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-09T13:18:16Z",
+      "side": 1,
+      "message": "The test `PackWriterTest.testWriteObjectSizeIndex_noDeltas` sets this flag to `false`.\nHence I would handle this option here accordingly.",
+      "parentUuid": "1782d6ac_a18a8078",
       "revId": "94f6f75576b834b24900dca25633d0b74249c824",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
