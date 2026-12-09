@@ -118,8 +118,10 @@ public class JGitText extends TranslationBundle {
 	/***/ public String cannotCombineSquashWithNoff;
 	/***/ public String cannotCombineTopoSortWithTopoKeepBranchTogetherSort;
 	/***/ public String cannotCombineTreeFilterWithRevFilter;
+	/***/ public String cannotCherryPickDuringRevert;
 	/***/ public String cannotCommitOnARepoWithState;
 	/***/ public String cannotCommitWriteTo;
+	/***/ public String cannotContinueWithUncommittedChanges;
 	/***/ public String cannotConnectPipes;
 	/***/ public String cannotConvertScriptToText;
 	/***/ public String cannotCreateConfig;
@@ -164,6 +166,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String cannotReadObjectsPath;
 	/***/ public String cannotReadTree;
 	/***/ public String cannotRebaseWithoutCurrentHead;
+	/***/ public String cannotRevertDuringCherryPick;
 	/***/ public String cannotSaveConfig;
 	/***/ public String cannotSquashFixupWithoutPreviousCommit;
 	/***/ public String cannotStoreObjects;
@@ -587,6 +590,8 @@ public class JGitText extends TranslationBundle {
 	/***/ public String newIdMustNotBeNull;
 	/***/ public String newlineInQuotesNotAllowed;
 	/***/ public String noApplyInDelete;
+	/***/ public String noCherryPickInProgress;
+	/***/ public String noCherryPickOrRevertInProgress;
 	/***/ public String noClosingBracket;
 	/***/ public String noCommitsSelectedForShallow;
 	/***/ public String noCredentialsProvider;
@@ -599,6 +604,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String noPackExtConfigurationGiven;
 	/***/ public String noPackExtGivenForConfiguration;
 	/***/ public String noPathAttributesFound;
+	/***/ public String noRevertInProgress;
 	/***/ public String noSuchRef;
 	/***/ public String noSuchRefKnown;
 	/***/ public String noSuchSubmodule;
@@ -616,6 +622,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String notFound;
 	/***/ public String nothingToFetch;
 	/***/ public String nothingToPush;
+	/***/ public String nothingToSkip;
 	/***/ public String notMergedExceptionMessage;
 	/***/ public String notShallowedUnshallow;
 	/***/ public String noXMLParserAvailable;

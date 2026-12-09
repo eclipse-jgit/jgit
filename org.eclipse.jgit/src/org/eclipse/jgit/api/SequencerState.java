@@ -261,6 +261,46 @@ final class SequencerState {
 	}
 
 	/**
+	 * Reads the commit HEAD is expected to point to, as recorded in the
+	 * {@code abort-safety} file.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @return the expected HEAD, or {@code null} if the file doesn't exist
+	 * @throws IOException
+	 *             if the sequencer state cannot be read
+	 */
+	static ObjectId readAbortSafety(Repository repo) throws IOException {
+		String content = readFile(abortSafetyFile(repo));
+		if (content == null) {
+			return null;
+		}
+		try {
+			return ObjectId.fromString(content.trim());
+		} catch (IllegalArgumentException e) {
+			throw new IOException(MessageFormat.format(
+					JGitText.get().couldNotReadSequencerFile,
+					abortSafetyFile(repo).getPath()), e);
+		}
+	}
+
+	/**
+	 * Tells which action the current sequence performs, as given by the first
+	 * line of the {@code todo} file.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @return the action, or {@code null} if no sequencer operation is in
+	 *         progress or the {@code todo} file holds no known command
+	 * @throws IOException
+	 *             if the sequencer state cannot be read
+	 */
+	static Action readAction(Repository repo) throws IOException {
+		List<TodoLine> todo = readTodo(repo);
+		return todo.isEmpty() ? null : todo.get(0).action;
+	}
+
+	/**
 	 * Reads the not yet applied commits of the current sequence.
 	 *
 	 * @param repo
