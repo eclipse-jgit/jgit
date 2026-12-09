@@ -24,6 +24,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "549aeda9_565b8035",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/internal/storage/file/PackWriterTest.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 612,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-09T13:57:03Z",
+      "side": 1,
+      "message": "Updated, thanks",
+      "parentUuid": "bbbf4bed_5a1e8da2",
+      "range": {
+        "startLine": 612,
+        "startChar": 11,
+        "endLine": 612,
+        "endChar": 19
+      },
+      "revId": "94f6f75576b834b24900dca25633d0b74249c824",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "1782d6ac_a18a8078",
@@ -55,6 +79,24 @@
       "side": 1,
       "message": "The test `PackWriterTest.testWriteObjectSizeIndex_noDeltas` sets this flag to `false`.\nHence I would handle this option here accordingly.",
       "parentUuid": "1782d6ac_a18a8078",
+      "revId": "94f6f75576b834b24900dca25633d0b74249c824",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "76cd1acf_e56b9450",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/revwalk/PendingGenerator.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 131,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-09T13:57:03Z",
+      "side": 1,
+      "message": "Good point, thanks. I updated it to use the flag. It defaults to true, so the push fix works by default, and callers who set it to false still get the `MissingObjectException`.",
+      "parentUuid": "d5b1b5a4_837dafe9",
       "revId": "94f6f75576b834b24900dca25633d0b74249c824",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
