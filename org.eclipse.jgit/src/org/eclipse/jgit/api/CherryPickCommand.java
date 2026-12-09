@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jgit.api.MergeCommand.ConflictStyle;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.api.errors.ConcurrentRefUpdateException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
@@ -36,6 +37,7 @@ import org.eclipse.jgit.events.WorkingTreeModifiedEvent;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.AnyObjectId;
 import org.eclipse.jgit.lib.CommitConfig;
+import org.eclipse.jgit.lib.CommitConfig.CleanupMode;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -65,6 +67,48 @@ import org.eclipse.jgit.treewalk.FileTreeIterator;
  *      >Git documentation about cherry-pick</a>
  */
 public class CherryPickCommand extends GitCommand<CherryPickResult> {
+
+	/**
+	 * Operations on a cherry-pick that stopped, e.g. because of conflicts.
+	 *
+	 * @see CherryPickCommand#setOperation(Operation)
+	 * @since 8.1
+	 */
+	public enum Operation {
+		/**
+		 * Commits the resolved conflicts with the message from
+		 * {@code MERGE_MSG} and the author of the commit being picked, then
+		 * picks the commits that are still left. If the user has already
+		 * committed the resolution, or dropped it (e.g. with
+		 * {@code git reset --merge}), only the remaining commits are picked.
+		 */
+		CONTINUE,
+
+		/**
+		 * Drops the changes of the commit the cherry-pick stopped at, keeping
+		 * local changes in the working tree, then picks the commits that are
+		 * still left.
+		 */
+		SKIP,
+
+		/**
+		 * Restores HEAD, index and working tree to how they were before the
+		 * cherry-pick started. HEAD is not moved if it was changed after the
+		 * cherry-pick stopped, e.g. by committing.
+		 */
+		ABORT,
+
+		/**
+		 * Forgets about the cherry-pick in progress and keeps HEAD, index and
+		 * working tree as they are.
+		 */
+		QUIT
+	}
+
+	private Operation operation;
+
+	private boolean headMovedOnAbort;
+
 	private String reflogPrefix = "cherry-pick:"; //$NON-NLS-1$
 
 	private List<Ref> commits = new ArrayList<>();
@@ -110,6 +154,27 @@ public class CherryPickCommand extends GitCommand<CherryPickResult> {
 		checkCallable();
 
 		try (RevWalk revWalk = new RevWalk(repo)) {
+			if (operation != null) {
+				if (!commits.isEmpty()) {
+					throw new JGitInternalException(MessageFormat.format(
+							JGitText.get().illegalCombinationOfArguments,
+							operation.name(), "include")); //$NON-NLS-1$
+				}
+				switch (operation) {
+				case CONTINUE:
+					return continuePick(revWalk);
+				case SKIP:
+					return skip(revWalk);
+				case ABORT:
+					headMovedOnAbort = !Sequencer.abort(repo);
+					return headResult(revWalk);
+				case QUIT:
+					Sequencer.quit(repo);
+					return headResult(revWalk);
+				default:
+					throw new IllegalStateException(operation.name());
+				}
+			}
 			return start(revWalk);
 		} catch (IOException e) {
 			throw new JGitInternalException(
@@ -293,6 +358,121 @@ public class CherryPickCommand extends GitCommand<CherryPickResult> {
 		return new CherryPickResult(newHead, cherryPickedRefs);
 	}
 
+	private CherryPickResult continuePick(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		List<Ref> cherryPickedRefs = new ArrayList<>();
+		if (!SequencerState.isInProgress(repo)) {
+			// a single-commit cherry-pick that stopped
+			ObjectId pickHead = repo.readCherryPickHead();
+			if (pickHead == null) {
+				throw new WrongRepositoryStateException(
+						JGitText.get().noCherryPickInProgress);
+			}
+			RevCommit newHead = commitResolved(revWalk, pickHead);
+			cherryPickedRefs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					pickHead.name(), pickHead));
+			return new CherryPickResult(newHead, cherryPickedRefs);
+		}
+
+		List<SequencerState.TodoLine> todo = SequencerState.readTodo(repo);
+		Sequencer.checkAction(todo, SequencerState.Action.PICK);
+		if (repo.readRevertHead() != null) {
+			throw new WrongRepositoryStateException(
+					JGitText.get().cannotCherryPickDuringRevert);
+		}
+		restoreOptions();
+
+		// The first todo line is the commit the sequence stopped at. Without
+		// CHERRY_PICK_HEAD it has been dealt with already: committed by the
+		// user, or dropped by a reset or "--skip". Like native git, this
+		// also drops a commit whose step failed before it was applied.
+		ObjectId pickHead = repo.readCherryPickHead();
+		if (pickHead != null) {
+			commitResolved(revWalk, pickHead);
+			cherryPickedRefs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					pickHead.name(), pickHead));
+		}
+		RevCommit head = revWalk.parseCommit(repo.resolve(Constants.HEAD));
+		Sequencer.checkIndexMatchesHead(repo, head);
+
+		List<Ref> refs = new ArrayList<>();
+		List<RevCommit> toPick = new ArrayList<>();
+		for (SequencerState.TodoLine line : todo.subList(Math.min(1,
+				todo.size()), todo.size())) {
+			refs.add(new ObjectIdRef.Unpeeled(Storage.LOOSE,
+					line.commitId.name(), line.commitId));
+			toPick.add(revWalk.parseCommit(line.commitId));
+		}
+		return pickCommits(revWalk, head, refs, toPick, true,
+				cherryPickedRefs);
+	}
+
+	private CherryPickResult skip(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		if (repo.readCherryPickHead() == null) {
+			if (SequencerState
+					.readAction(repo) != SequencerState.Action.PICK) {
+				throw new WrongRepositoryStateException(
+						JGitText.get().noCherryPickInProgress);
+			}
+			if (!Sequencer.isRollbackSafe(repo)) {
+				// the user committed the stopped commit already
+				throw new WrongRepositoryStateException(
+						JGitText.get().nothingToSkip);
+			}
+		}
+		new ResetCommand(repo).setMode(ResetType.MERGE)
+				.setRef(Constants.HEAD).call();
+		if (!SequencerState.isInProgress(repo)) {
+			return headResult(revWalk);
+		}
+		return continuePick(revWalk);
+	}
+
+	// Commits the resolution of the commit the cherry-pick stopped at, using
+	// the message from MERGE_MSG and the original author.
+	private RevCommit commitResolved(RevWalk revWalk, ObjectId pickHead)
+			throws GitAPIException, IOException {
+		RevCommit srcCommit = revWalk.parseCommit(pickHead);
+		String message = repo.readMergeCommitMsg();
+		if (message == null) {
+			message = messageProvider.getCherryPickedCommitMessage(srcCommit);
+		} else {
+			// strip the list of conflicts; with core.commentChar=auto the
+			// comment character was chosen for the original message
+			CommitConfig cfg = repo.getConfig().get(CommitConfig.KEY);
+			message = CommitConfig.cleanText(message, CleanupMode.STRIP,
+					cfg.getCommentChar(srcCommit.getFullMessage()));
+		}
+		try (Git git = new Git(getRepository())) {
+			return git.commit().setMessage(message)
+					.setReflogComment(reflogPrefix + " " //$NON-NLS-1$
+							+ srcCommit.getShortMessage())
+					.setAuthor(srcCommit.getAuthorIdent())
+					.setAllowEmpty(false).setNoVerify(true).call();
+		}
+	}
+
+	// Continues with the options recorded when the sequence was started
+	private void restoreOptions() throws IOException {
+		SequencerState.Options opts = SequencerState.readOpts(repo);
+		noCommit = opts.noCommit;
+		mainlineParentNumber = opts.mainline;
+		if (opts.strategy != null) {
+			MergeStrategy s = MergeStrategy.get(opts.strategy);
+			if (s != null) {
+				strategy = s;
+			}
+		}
+	}
+
+	private CherryPickResult headResult(RevWalk revWalk) throws IOException {
+		ObjectId head = repo.resolve(Constants.HEAD);
+		return new CherryPickResult(
+				head == null ? null : revWalk.parseCommit(head),
+				new ArrayList<>());
+	}
+
 	private RevCommit getParentCommit(RevCommit srcCommit, RevWalk revWalk)
 			throws MultipleParentsNotAllowedException, MissingObjectException,
 			IOException {
@@ -360,6 +540,51 @@ public class CherryPickCommand extends GitCommand<CherryPickResult> {
 	public CherryPickCommand include(String name, AnyObjectId commit) {
 		return include(new ObjectIdRef.Unpeeled(Storage.LOOSE, name,
 				commit.copy()));
+	}
+
+	/**
+	 * Sets the operation to perform on a cherry-pick that stopped, instead of
+	 * starting a new one. A cherry-pick of several commits keeps the commits
+	 * still to pick in {@code $GIT_DIR/sequencer}, in the same format native
+	 * Git uses, so a cherry-pick started by native Git can be continued with
+	 * JGit and vice versa.
+	 * <p>
+	 * No commits must be {@link #include(Ref) included} when an operation is
+	 * set. {@link Operation#CONTINUE} and {@link Operation#SKIP} use the
+	 * no-commit, mainline and merge strategy options recorded when the
+	 * cherry-pick was started; all other options are taken from this command.
+	 * </p>
+	 * <p>
+	 * The result of {@link Operation#CONTINUE} and {@link Operation#SKIP}
+	 * reports the commits picked by this call, and whether the cherry-pick
+	 * stopped again. The result of {@link Operation#ABORT} and
+	 * {@link Operation#QUIT} is {@code OK} with the new HEAD and no
+	 * cherry-picked refs.
+	 * </p>
+	 *
+	 * @param operation
+	 *            the operation, or {@code null} to start a new cherry-pick
+	 *            (the default)
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public CherryPickCommand setOperation(Operation operation) {
+		checkCallable();
+		this.operation = operation;
+		return this;
+	}
+
+	/**
+	 * Tells whether {@link Operation#ABORT} left HEAD, index and working tree
+	 * alone because HEAD had been moved since the cherry-pick stopped, e.g. by
+	 * committing. The cherry-pick is ended in that case as well.
+	 *
+	 * @return {@code true} if the abort did not rewind HEAD; {@code false} if
+	 *         it did, or if no abort was run
+	 * @since 8.1
+	 */
+	public boolean isHeadMovedOnAbort() {
+		return headMovedOnAbort;
 	}
 
 	/**
@@ -516,7 +741,8 @@ public class CherryPickCommand extends GitCommand<CherryPickResult> {
 	@SuppressWarnings("nls")
 	@Override
 	public String toString() {
-		return "CherryPickCommand [repo=" + repo + ",\ncommits=" + commits
+		return "CherryPickCommand [repo=" + repo + ",\noperation=" + operation
+				+ ",\ncommits=" + commits
 				+ ",\nmainlineParentNumber=" + mainlineParentNumber
 				+ ", noCommit=" + noCommit + ", ourCommitName=" + ourCommitName
 				+ ", reflogPrefix=" + reflogPrefix + ", strategy=" + strategy
