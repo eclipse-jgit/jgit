@@ -107,158 +107,188 @@ public class CherryPickCommand extends GitCommand<CherryPickResult> {
 	public CherryPickResult call() throws GitAPIException, NoMessageException,
 			UnmergedPathsException, ConcurrentRefUpdateException,
 			WrongRepositoryStateException, NoHeadException {
-		RevCommit newHead = null;
-		List<Ref> cherryPickedRefs = new ArrayList<>();
 		checkCallable();
 
 		try (RevWalk revWalk = new RevWalk(repo)) {
-			if (SequencerState.isInProgress(repo)
-					|| repo.readCherryPickHead() != null
-					|| repo.readRevertHead() != null) {
-				throw new WrongRepositoryStateException(
-						JGitText.get().cherryPickOrRevertAlreadyInProgress);
-			}
-
-			// get the head commit
-			Ref headRef = repo.exactRef(Constants.HEAD);
-			if (headRef == null) {
-				throw new NoHeadException(
-						JGitText.get().commitOnRepoWithoutHEADCurrentlyNotSupported);
-			}
-
-			newHead = revWalk.parseCommit(headRef.getObjectId());
-
-			// resolve all commits to be cherry-picked up front so that the
-			// sequencer state (if any) can be written before the first one
-			// is applied
-			List<RevCommit> toPick = new ArrayList<>(commits.size());
-			for (Ref src : commits) {
-				ObjectId srcObjectId = src.getPeeledObjectId();
-				if (srcObjectId == null) {
-					srcObjectId = src.getObjectId();
-				}
-				toPick.add(revWalk.parseCommit(srcObjectId));
-			}
-
-			// writes sequencer state only for multi-commit cherry-picks,
-			// a single commit just sets CHERRY_PICK_HEAD.
-			boolean useSequencer = toPick.size() > 1;
-			if (useSequencer) {
-				SequencerState.Options seqOpts = new SequencerState.Options();
-				seqOpts.noCommit = noCommit;
-				seqOpts.mainline = mainlineParentNumber;
-				if (strategy != null && !MergeStrategy.RECURSIVE.getName()
-						.equals(strategy.getName())) {
-					seqOpts.strategy = strategy.getName();
-				}
-				SequencerState.begin(repo, newHead.getId(), seqOpts);
-			}
-
-			// loop through all refs to be cherry-picked
-			for (int i = 0; i < toPick.size(); i++) {
-				Ref src = commits.get(i);
-				RevCommit srcCommit = toPick.get(i);
-				if (useSequencer) {
-					SequencerState.writeTodo(repo, SequencerState.Action.PICK,
-							toPick.subList(i, toPick.size()));
-				}
-
-				// get the parent of the commit to cherry-pick
-				final RevCommit srcParent = getParentCommit(srcCommit, revWalk);
-
-				String ourName = calculateOurName(headRef);
-				String cherryPickName = srcCommit.getId().abbreviate(OBJECT_ID_ABBREV_STRING_LENGTH).name()
-						+ " " + srcCommit.getShortMessage(); //$NON-NLS-1$
-
-				Merger merger = strategy.newMerger(repo);
-				merger.setProgressMonitor(monitor);
-				boolean noProblems;
-				Map<String, MergeFailureReason> failingPaths = null;
-				List<String> unmergedPaths = null;
-				if (merger instanceof ResolveMerger resolveMerger) {
-					resolveMerger.setContentMergeStrategy(contentStrategy);
-					resolveMerger.setConflictStyle(getConflictStyle());
-					resolveMerger.setCommitNames(
-							new String[] { "BASE", ourName, cherryPickName }); //$NON-NLS-1$
-					resolveMerger
-							.setWorkingTreeIterator(new FileTreeIterator(repo));
-					if (srcParent != null) {
-						resolveMerger.setBase(srcParent.getTree());
-					}
-					noProblems = merger.merge(newHead, srcCommit);
-					failingPaths = resolveMerger.getFailingPaths();
-					unmergedPaths = resolveMerger.getUnmergedPaths();
-					if (!resolveMerger.getModifiedFiles().isEmpty()) {
-						repo.fireEvent(new WorkingTreeModifiedEvent(
-								resolveMerger.getModifiedFiles(), null));
-					}
-				} else {
-					noProblems = merger.merge(newHead, srcCommit);
-				}
-				if (noProblems) {
-					if (AnyObjectId.isEqual(newHead.getTree().getId(),
-							merger.getResultTreeId())) {
-						continue;
-					}
-					DirCacheCheckout dco = new DirCacheCheckout(repo,
-							newHead.getTree(), repo.lockDirCache(),
-							merger.getResultTreeId());
-					dco.setFailOnConflict(true);
-					dco.setProgressMonitor(monitor);
-					dco.checkout();
-					if (!noCommit) {
-						try (Git git = new Git(getRepository())) {
-							String commitMessage = messageProvider
-									.getCherryPickedCommitMessage(srcCommit);
-							newHead = git.commit()
-									.setMessage(commitMessage)
-									.setReflogComment(reflogPrefix + " " //$NON-NLS-1$
-											+ srcCommit.getShortMessage())
-									.setAuthor(srcCommit.getAuthorIdent())
-									.setNoVerify(true).call();
-						}
-					}
-					cherryPickedRefs.add(src);
-					if (useSequencer) {
-						SequencerState.writeAbortSafety(repo,
-								newHead.getId());
-					}
-				} else {
-					if (failingPaths != null && !failingPaths.isEmpty()) {
-						return new CherryPickResult(failingPaths);
-					}
-
-					// there are merge conflicts
-
-					String message;
-					if (unmergedPaths != null) {
-						CommitConfig cfg = repo.getConfig()
-								.get(CommitConfig.KEY);
-						message = srcCommit.getFullMessage();
-						char commentChar = cfg.getCommentChar(message);
-						message = new MergeMessageFormatter()
-								.formatWithConflicts(message, unmergedPaths,
-										commentChar);
-					} else {
-						message = srcCommit.getFullMessage();
-					}
-
-					if (!noCommit) {
-						repo.writeCherryPickHead(srcCommit.getId());
-					}
-					repo.writeMergeCommitMsg(message);
-
-					return CherryPickResult.CONFLICT;
-				}
-			}
-			if (useSequencer) {
-				SequencerState.end(repo);
-			}
+			return start(revWalk);
 		} catch (IOException e) {
 			throw new JGitInternalException(
 					MessageFormat.format(
 							JGitText.get().exceptionCaughtDuringExecutionOfCherryPickCommand,
 							e), e);
+		}
+	}
+
+	private CherryPickResult start(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		RevCommit newHead;
+		if (SequencerState.isInProgress(repo)
+				|| repo.readCherryPickHead() != null
+				|| repo.readRevertHead() != null) {
+			throw new WrongRepositoryStateException(
+					JGitText.get().cherryPickOrRevertAlreadyInProgress);
+		}
+
+		// get the head commit
+		Ref headRef = repo.exactRef(Constants.HEAD);
+		if (headRef == null) {
+			throw new NoHeadException(
+					JGitText.get().commitOnRepoWithoutHEADCurrentlyNotSupported);
+		}
+
+		newHead = revWalk.parseCommit(headRef.getObjectId());
+
+		// resolve all commits to be cherry-picked up front so that the
+		// sequencer state (if any) can be written before the first one
+		// is applied
+		List<RevCommit> toPick = new ArrayList<>(commits.size());
+		for (Ref src : commits) {
+			ObjectId srcObjectId = src.getPeeledObjectId();
+			if (srcObjectId == null) {
+				srcObjectId = src.getObjectId();
+			}
+			toPick.add(revWalk.parseCommit(srcObjectId));
+		}
+
+		// writes sequencer state only for multi-commit cherry-picks,
+		// a single commit just sets CHERRY_PICK_HEAD.
+		boolean useSequencer = toPick.size() > 1;
+		if (useSequencer) {
+			SequencerState.Options seqOpts = new SequencerState.Options();
+			seqOpts.noCommit = noCommit;
+			seqOpts.mainline = mainlineParentNumber;
+			if (strategy != null && !MergeStrategy.RECURSIVE.getName()
+					.equals(strategy.getName())) {
+				seqOpts.strategy = strategy.getName();
+			}
+			SequencerState.begin(repo, newHead.getId(), seqOpts);
+		}
+		return pickCommits(revWalk, newHead, commits, toPick, useSequencer,
+				new ArrayList<>());
+	}
+
+	/**
+	 * Picks the given commits one after the other onto {@code newHead}.
+	 *
+	 * @param revWalk
+	 *            the walk to parse commits with
+	 * @param newHead
+	 *            the commit HEAD points to
+	 * @param refs
+	 *            the refs to report as cherry-picked, one per commit
+	 * @param toPick
+	 *            the commits to pick
+	 * @param useSequencer
+	 *            whether to keep the sequencer state up to date, and to remove
+	 *            it once all commits have been picked
+	 * @param cherryPickedRefs
+	 *            the refs picked so far; extended by the ones picked here
+	 * @return the result
+	 * @throws GitAPIException
+	 *             if a commit cannot be applied or committed
+	 * @throws IOException
+	 *             if objects or the sequencer state cannot be read or written
+	 */
+	private CherryPickResult pickCommits(RevWalk revWalk, RevCommit newHead,
+			List<Ref> refs, List<RevCommit> toPick, boolean useSequencer,
+			List<Ref> cherryPickedRefs) throws GitAPIException, IOException {
+		Ref headRef = repo.exactRef(Constants.HEAD);
+		// loop through all refs to be cherry-picked
+		for (int i = 0; i < toPick.size(); i++) {
+			Ref src = refs.get(i);
+			RevCommit srcCommit = toPick.get(i);
+			if (useSequencer) {
+				SequencerState.writeTodo(repo, SequencerState.Action.PICK,
+						toPick.subList(i, toPick.size()));
+				SequencerState.writeAbortSafety(repo, newHead.getId());
+			}
+
+			// get the parent of the commit to cherry-pick
+			final RevCommit srcParent = getParentCommit(srcCommit, revWalk);
+
+			String ourName = calculateOurName(headRef);
+			String cherryPickName = srcCommit.getId().abbreviate(OBJECT_ID_ABBREV_STRING_LENGTH).name()
+					+ " " + srcCommit.getShortMessage(); //$NON-NLS-1$
+
+			Merger merger = strategy.newMerger(repo);
+			merger.setProgressMonitor(monitor);
+			boolean noProblems;
+			Map<String, MergeFailureReason> failingPaths = null;
+			List<String> unmergedPaths = null;
+			if (merger instanceof ResolveMerger resolveMerger) {
+				resolveMerger.setContentMergeStrategy(contentStrategy);
+				resolveMerger.setConflictStyle(getConflictStyle());
+				resolveMerger.setCommitNames(
+						new String[] { "BASE", ourName, cherryPickName }); //$NON-NLS-1$
+				resolveMerger
+						.setWorkingTreeIterator(new FileTreeIterator(repo));
+				if (srcParent != null) {
+					resolveMerger.setBase(srcParent.getTree());
+				}
+				noProblems = merger.merge(newHead, srcCommit);
+				failingPaths = resolveMerger.getFailingPaths();
+				unmergedPaths = resolveMerger.getUnmergedPaths();
+				if (!resolveMerger.getModifiedFiles().isEmpty()) {
+					repo.fireEvent(new WorkingTreeModifiedEvent(
+							resolveMerger.getModifiedFiles(), null));
+				}
+			} else {
+				noProblems = merger.merge(newHead, srcCommit);
+			}
+			if (noProblems) {
+				if (AnyObjectId.isEqual(newHead.getTree().getId(),
+						merger.getResultTreeId())) {
+					continue;
+				}
+				DirCacheCheckout dco = new DirCacheCheckout(repo,
+						newHead.getTree(), repo.lockDirCache(),
+						merger.getResultTreeId());
+				dco.setFailOnConflict(true);
+				dco.setProgressMonitor(monitor);
+				dco.checkout();
+				if (!noCommit) {
+					try (Git git = new Git(getRepository())) {
+						String commitMessage = messageProvider
+								.getCherryPickedCommitMessage(srcCommit);
+						newHead = git.commit()
+								.setMessage(commitMessage)
+								.setReflogComment(reflogPrefix + " " //$NON-NLS-1$
+										+ srcCommit.getShortMessage())
+								.setAuthor(srcCommit.getAuthorIdent())
+								.setNoVerify(true).call();
+					}
+				}
+				cherryPickedRefs.add(src);
+			} else {
+				if (failingPaths != null && !failingPaths.isEmpty()) {
+					return new CherryPickResult(failingPaths);
+				}
+
+				// there are merge conflicts
+
+				String message;
+				if (unmergedPaths != null) {
+					CommitConfig cfg = repo.getConfig()
+							.get(CommitConfig.KEY);
+					message = srcCommit.getFullMessage();
+					char commentChar = cfg.getCommentChar(message);
+					message = new MergeMessageFormatter()
+							.formatWithConflicts(message, unmergedPaths,
+									commentChar);
+				} else {
+					message = srcCommit.getFullMessage();
+				}
+
+				if (!noCommit) {
+					repo.writeCherryPickHead(srcCommit.getId());
+				}
+				repo.writeMergeCommitMsg(message);
+
+				return CherryPickResult.CONFLICT;
+			}
+		}
+		if (useSequencer) {
+			SequencerState.end(repo);
 		}
 		return new CherryPickResult(newHead, cherryPickedRefs);
 	}

@@ -104,154 +104,190 @@ public class RevertCommand extends GitCommand<RevCommit> {
 	public RevCommit call() throws NoMessageException, UnmergedPathsException,
 			ConcurrentRefUpdateException, WrongRepositoryStateException,
 			GitAPIException {
-		RevCommit newHead = null;
 		checkCallable();
 
 		try (RevWalk revWalk = new RevWalk(repo)) {
-			if (SequencerState.isInProgress(repo)
-					|| repo.readCherryPickHead() != null
-					|| repo.readRevertHead() != null) {
-				throw new WrongRepositoryStateException(
-						JGitText.get().cherryPickOrRevertAlreadyInProgress);
-			}
-
-			// get the head commit
-			Ref headRef = repo.exactRef(Constants.HEAD);
-			if (headRef == null)
-				throw new NoHeadException(
-						JGitText.get().commitOnRepoWithoutHEADCurrentlyNotSupported);
-			RevCommit headCommit = revWalk.parseCommit(headRef.getObjectId());
-
-			newHead = headCommit;
-
-			// resolve all commits to be reverted up front so that the
-			// sequencer state (if any) can be written before the first one
-			// is applied
-			List<RevCommit> toRevert = new ArrayList<>(commits.size());
-			for (Ref src : commits) {
-				ObjectId srcObjectId = src.getPeeledObjectId();
-				if (srcObjectId == null)
-					srcObjectId = src.getObjectId();
-				toRevert.add(revWalk.parseCommit(srcObjectId));
-			}
-
-			// writes sequencer state only for multi-commit reverts,
-			// a single commit just sets REVERT_HEAD.
-			boolean useSequencer = toRevert.size() > 1;
-			if (useSequencer) {
-				SequencerState.Options seqOpts = new SequencerState.Options();
-				if (strategy != null && !MergeStrategy.RECURSIVE.getName()
-						.equals(strategy.getName())) {
-					seqOpts.strategy = strategy.getName();
-				}
-				SequencerState.begin(repo, newHead.getId(), seqOpts);
-			}
-
-			// loop through all refs to be reverted
-			for (int i = 0; i < toRevert.size(); i++) {
-				Ref src = commits.get(i);
-				RevCommit srcCommit = toRevert.get(i);
-				if (useSequencer) {
-					SequencerState.writeTodo(repo,
-							SequencerState.Action.REVERT,
-							toRevert.subList(i, toRevert.size()));
-				}
-
-				// get the parent of the commit to revert
-				if (srcCommit.getParentCount() != 1)
-					throw new MultipleParentsNotAllowedException(
-							MessageFormat.format(
-									JGitText.get().canOnlyRevertCommitsWithOneParent,
-									srcCommit.name(),
-									Integer.valueOf(srcCommit.getParentCount())));
-
-				RevCommit srcParent = srcCommit.getParent(0);
-				revWalk.parseHeaders(srcParent);
-
-				String ourName = calculateOurName(headRef);
-				String revertName = srcCommit.getId()
-						.abbreviate(OBJECT_ID_ABBREV_STRING_LENGTH).name() + ' '
-						+ srcCommit.getShortMessage();
-
-				ResolveMerger merger = (ResolveMerger) strategy.newMerger(repo);
-				merger.setConflictStyle(getConflictStyle());
-				merger.setWorkingTreeIterator(new FileTreeIterator(repo));
-				merger.setBase(srcCommit.getTree());
-				merger.setCommitNames(new String[] {
-						"BASE", ourName, revertName }); //$NON-NLS-1$
-
-				String shortMessage = "Revert \"" //$NON-NLS-1$
-						+ srcCommit.getFirstMessageLine() + '"';
-				String newMessage = shortMessage + "\n\n" //$NON-NLS-1$
-						+ "This reverts commit " + srcCommit.getId().getName() //$NON-NLS-1$
-						+ ".\n"; //$NON-NLS-1$
-				if (merger.merge(headCommit, srcParent)) {
-					if (!merger.getModifiedFiles().isEmpty()) {
-						repo.fireEvent(new WorkingTreeModifiedEvent(
-								merger.getModifiedFiles(), null));
-					}
-					if (AnyObjectId.isEqual(headCommit.getTree().getId(),
-							merger.getResultTreeId()))
-						continue;
-					DirCacheCheckout dco = new DirCacheCheckout(repo,
-							headCommit.getTree(), repo.lockDirCache(),
-							merger.getResultTreeId());
-					dco.setFailOnConflict(true);
-					dco.setProgressMonitor(monitor);
-					dco.checkout();
-					try (Git git = new Git(getRepository())) {
-						newHead = git.commit().setMessage(newMessage)
-								.setInsertChangeId(insertChangeId)
-								.setReflogComment("revert: " + shortMessage) //$NON-NLS-1$
-								.call();
-					}
-					revertedRefs.add(src);
-					headCommit = newHead;
-					if (useSequencer) {
-						SequencerState.writeAbortSafety(repo,
-								newHead.getId());
-					}
-				} else {
-					unmergedPaths = merger.getUnmergedPaths();
-					Map<String, MergeFailureReason> failingPaths = merger
-							.getFailingPaths();
-					if (failingPaths != null)
-						failingResult = new MergeResult(null,
-								merger.getBaseCommitId(),
-								new ObjectId[] { headCommit.getId(),
-										srcParent.getId() },
-								MergeStatus.FAILED, strategy,
-								merger.getMergeResults(), failingPaths, null);
-					else
-						failingResult = new MergeResult(null,
-								merger.getBaseCommitId(),
-								new ObjectId[] { headCommit.getId(),
-										srcParent.getId() },
-								MergeStatus.CONFLICTING, strategy,
-								merger.getMergeResults(), failingPaths, null);
-					if (!merger.failed() && !unmergedPaths.isEmpty()) {
-						CommitConfig config = repo.getConfig()
-								.get(CommitConfig.KEY);
-						char commentChar = config.getCommentChar(newMessage);
-						String message = new MergeMessageFormatter()
-								.formatWithConflicts(newMessage,
-										merger.getUnmergedPaths(), commentChar);
-						repo.writeRevertHead(srcCommit.getId());
-						repo.writeMergeCommitMsg(message);
-					}
-					return null;
-				}
-			}
-			if (useSequencer) {
-				SequencerState.end(repo);
-			}
+			return start(revWalk);
 		} catch (IOException e) {
 			throw new JGitInternalException(
 					MessageFormat.format(
 									JGitText.get().exceptionCaughtDuringExecutionOfRevertCommand,
 							e), e);
 		}
+	}
+
+	private RevCommit start(RevWalk revWalk)
+			throws GitAPIException, IOException {
+		if (SequencerState.isInProgress(repo)
+				|| repo.readCherryPickHead() != null
+				|| repo.readRevertHead() != null) {
+			throw new WrongRepositoryStateException(
+					JGitText.get().cherryPickOrRevertAlreadyInProgress);
+		}
+
+		// get the head commit
+		Ref headRef = repo.exactRef(Constants.HEAD);
+		if (headRef == null)
+			throw new NoHeadException(
+					JGitText.get().commitOnRepoWithoutHEADCurrentlyNotSupported);
+		RevCommit headCommit = revWalk.parseCommit(headRef.getObjectId());
+
+		// resolve all commits to be reverted up front so that the
+		// sequencer state (if any) can be written before the first one
+		// is applied
+		List<RevCommit> toRevert = new ArrayList<>(commits.size());
+		for (Ref src : commits) {
+			ObjectId srcObjectId = src.getPeeledObjectId();
+			if (srcObjectId == null)
+				srcObjectId = src.getObjectId();
+			toRevert.add(revWalk.parseCommit(srcObjectId));
+		}
+
+		// writes sequencer state only for multi-commit reverts,
+		// a single commit just sets REVERT_HEAD.
+		boolean useSequencer = toRevert.size() > 1;
+		if (useSequencer) {
+			SequencerState.Options seqOpts = new SequencerState.Options();
+			if (strategy != null && !MergeStrategy.RECURSIVE.getName()
+					.equals(strategy.getName())) {
+				seqOpts.strategy = strategy.getName();
+			}
+			SequencerState.begin(repo, headCommit.getId(), seqOpts);
+		}
+		return revertCommits(revWalk, headCommit, commits, toRevert,
+				useSequencer);
+	}
+
+	/**
+	 * Reverts the given commits one after the other on top of
+	 * {@code headCommit}.
+	 *
+	 * @param revWalk
+	 *            the walk to parse commits with
+	 * @param headCommit
+	 *            the commit HEAD points to
+	 * @param refs
+	 *            the refs to report as reverted, one per commit
+	 * @param toRevert
+	 *            the commits to revert
+	 * @param useSequencer
+	 *            whether to keep the sequencer state up to date, and to remove
+	 *            it once all commits have been reverted
+	 * @return the new HEAD, or {@code null} if a revert stopped
+	 * @throws GitAPIException
+	 *             if a commit cannot be applied or committed
+	 * @throws IOException
+	 *             if objects or the sequencer state cannot be read or written
+	 */
+	private RevCommit revertCommits(RevWalk revWalk, RevCommit headCommit,
+			List<Ref> refs, List<RevCommit> toRevert, boolean useSequencer)
+			throws GitAPIException, IOException {
+		Ref headRef = repo.exactRef(Constants.HEAD);
+		RevCommit newHead = headCommit;
+		// loop through all refs to be reverted
+		for (int i = 0; i < toRevert.size(); i++) {
+			Ref src = refs.get(i);
+			RevCommit srcCommit = toRevert.get(i);
+			if (useSequencer) {
+				SequencerState.writeTodo(repo,
+						SequencerState.Action.REVERT,
+						toRevert.subList(i, toRevert.size()));
+				SequencerState.writeAbortSafety(repo, newHead.getId());
+			}
+
+			// get the parent of the commit to revert
+			if (srcCommit.getParentCount() != 1)
+				throw new MultipleParentsNotAllowedException(
+						MessageFormat.format(
+								JGitText.get().canOnlyRevertCommitsWithOneParent,
+								srcCommit.name(),
+								Integer.valueOf(srcCommit.getParentCount())));
+
+			RevCommit srcParent = srcCommit.getParent(0);
+			revWalk.parseHeaders(srcParent);
+
+			String ourName = calculateOurName(headRef);
+			String revertName = srcCommit.getId()
+					.abbreviate(OBJECT_ID_ABBREV_STRING_LENGTH).name() + ' '
+					+ srcCommit.getShortMessage();
+
+			ResolveMerger merger = (ResolveMerger) strategy.newMerger(repo);
+			merger.setConflictStyle(getConflictStyle());
+			merger.setWorkingTreeIterator(new FileTreeIterator(repo));
+			merger.setBase(srcCommit.getTree());
+			merger.setCommitNames(new String[] {
+					"BASE", ourName, revertName }); //$NON-NLS-1$
+
+			String shortMessage = revertShortMessage(srcCommit);
+			String newMessage = revertMessage(srcCommit);
+			if (merger.merge(headCommit, srcParent)) {
+				if (!merger.getModifiedFiles().isEmpty()) {
+					repo.fireEvent(new WorkingTreeModifiedEvent(
+							merger.getModifiedFiles(), null));
+				}
+				if (AnyObjectId.isEqual(headCommit.getTree().getId(),
+						merger.getResultTreeId()))
+					continue;
+				DirCacheCheckout dco = new DirCacheCheckout(repo,
+						headCommit.getTree(), repo.lockDirCache(),
+						merger.getResultTreeId());
+				dco.setFailOnConflict(true);
+				dco.setProgressMonitor(monitor);
+				dco.checkout();
+				try (Git git = new Git(getRepository())) {
+					newHead = git.commit().setMessage(newMessage)
+							.setInsertChangeId(insertChangeId)
+							.setReflogComment("revert: " + shortMessage) //$NON-NLS-1$
+							.call();
+				}
+				revertedRefs.add(src);
+				headCommit = newHead;
+			} else {
+				unmergedPaths = merger.getUnmergedPaths();
+				Map<String, MergeFailureReason> failingPaths = merger
+						.getFailingPaths();
+				if (failingPaths != null)
+					failingResult = new MergeResult(null,
+							merger.getBaseCommitId(),
+							new ObjectId[] { headCommit.getId(),
+									srcParent.getId() },
+							MergeStatus.FAILED, strategy,
+							merger.getMergeResults(), failingPaths, null);
+				else
+					failingResult = new MergeResult(null,
+							merger.getBaseCommitId(),
+							new ObjectId[] { headCommit.getId(),
+									srcParent.getId() },
+							MergeStatus.CONFLICTING, strategy,
+							merger.getMergeResults(), failingPaths, null);
+				if (!merger.failed() && !unmergedPaths.isEmpty()) {
+					CommitConfig config = repo.getConfig()
+							.get(CommitConfig.KEY);
+					char commentChar = config.getCommentChar(newMessage);
+					String message = new MergeMessageFormatter()
+							.formatWithConflicts(newMessage,
+									merger.getUnmergedPaths(), commentChar);
+					repo.writeRevertHead(srcCommit.getId());
+					repo.writeMergeCommitMsg(message);
+				}
+				return null;
+			}
+		}
+		if (useSequencer) {
+			SequencerState.end(repo);
+		}
 		return newHead;
+	}
+
+	private static String revertShortMessage(RevCommit srcCommit) {
+		return "Revert \"" //$NON-NLS-1$
+				+ srcCommit.getFirstMessageLine() + '"';
+	}
+
+	private static String revertMessage(RevCommit srcCommit) {
+		return revertShortMessage(srcCommit) + "\n\n" //$NON-NLS-1$
+				+ "This reverts commit " + srcCommit.getId().getName() //$NON-NLS-1$
+				+ ".\n"; //$NON-NLS-1$
 	}
 
 	/**
