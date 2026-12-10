@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c493e1d6_bcd93b36",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-10T09:38:46Z",
+      "side": 1,
+      "message": "This change builds on https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1248968 (which adds the general support for writing the sequencer state) and https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1257709 (which adds support for reset --merge which cherry-pick/revert --skip and --abort needs). https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264925 adds a refactoring commit for CherryPickCommand/RevertCommand to keep the required structural changes in these two commands separate from the logic changes for easier reviewability",
+      "revId": "57c9bf99a6154b88b2a378c76bd5a004be6dc61f",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
