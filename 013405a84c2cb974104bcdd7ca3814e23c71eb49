@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "886a11ac_d90f1c8b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 6
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-14T09:35:50Z",
+      "side": 1,
+      "message": "LGTM and my last finding was addressed in I836befbb4df668c8bdd9e9fa4f461ac238e98631",
+      "revId": "013405a84c2cb974104bcdd7ca3814e23c71eb49",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
