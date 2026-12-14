@@ -16,6 +16,40 @@
       "message": "this change introduced OSGi API errors and a warning fixed in\n- https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264912\n- https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1264913",
       "revId": "c3d43f413ee35882547777c1606159e91f030f33",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0156537d_7c242dbf",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/dircache/CheckoutLimits.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 32,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:32:18Z",
+      "side": 1,
+      "message": "```suggestion\n * @since 8.1\n```\n\nfixed in Ib2af10c71fbcd79d0d28b222559f93d1b45e2ff0",
+      "revId": "c3d43f413ee35882547777c1606159e91f030f33",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4c6c021b_44cda680",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/Repository.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 1593,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:32:18Z",
+      "side": 1,
+      "message": "```suggestion\n\t * @since 8.1\n```\n\nfixed in Ib2af10c71fbcd79d0d28b222559f93d1b45e2ff0",
+      "revId": "c3d43f413ee35882547777c1606159e91f030f33",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ],
   "submitRequirementResults": []
