@@ -16,6 +16,40 @@
       "message": "Thanks for the review, Ivan! As I\u0027m not a committer, could you please submit this change?",
       "revId": "5a2ad882781163a53be55a882fcf56dfcb0aec53",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "f2060eee_3370ae7b",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CloneCommand.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 606,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:29:35Z",
+      "side": 1,
+      "message": "this change landed after 8.0 was released\n\n```suggestion\n\t * @since 8.1\n```\n\nfixed in Iee97a5f49251ae43fd9604ebc8fa17ce8c16e55d",
+      "revId": "5a2ad882781163a53be55a882fcf56dfcb0aec53",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "85bb98fc_41f83003",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/InitCommand.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 222,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:29:35Z",
+      "side": 1,
+      "message": "```suggestion\n\t * @since 8.1\n```\nfixed in Iee97a5f49251ae43fd9604ebc8fa17ce8c16e55d",
+      "revId": "5a2ad882781163a53be55a882fcf56dfcb0aec53",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ],
   "submitRequirementResults": []
