@@ -1,0 +1,73 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6726c1ab_b9e65742",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/api/CherryPickCommandTest.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 72,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-14T06:16:56Z",
+      "side": 1,
+      "message": "unrelated?",
+      "range": {
+        "startLine": 72,
+        "startChar": 3,
+        "endLine": 72,
+        "endChar": 64
+      },
+      "revId": "299214589d3fbf31031d583c20216add93e84356",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "8ba97639_1441f56b",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CherryPickCommand.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-14T06:16:56Z",
+      "side": 1,
+      "message": "Native Git doesn\u0027t do this for a single commit: `sequencer_pick_revisions()` goes to `single_pick()` before `create_seq_dir()` checks for a running sequence (\"it is possible to cherry-pick in the middle of a cherry-pick sequence\"). Since this runs for single picks too, a leftover `sequencer/todo` now also breaks `RebaseCommand`. It rewinds HEAD and then gets this exception from its internal `cherryPick()`, so the repo stays in REBASING_MERGE on a detached HEAD. Can we only check when more than one commit is picked? Same in `RevertCommand`.\n\n```suggestion\n\t\t\tif (commits.size() \u003e 1 \u0026\u0026 (SequencerState.isInProgress(repo)\n\t\t\t\t\t|| repo.readCherryPickHead() !\u003d null\n\t\t\t\t\t|| repo.readRevertHead() !\u003d null)) {\n\t\t\t\tthrow new WrongRepositoryStateException(\n\t\t\t\t\t\tJGitText.get().cherryPickOrRevertAlreadyInProgress);\n\t\t\t}\n```",
+      "range": {
+        "startLine": 115,
+        "startChar": 0,
+        "endLine": 120,
+        "endChar": 4
+      },
+      "revId": "299214589d3fbf31031d583c20216add93e84356",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1ea887e5_667c6c38",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CherryPickCommand.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 164,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-14T06:16:56Z",
+      "side": 1,
+      "message": "After `begin()` nothing in JGit ever removes `sequencer/` except a fully successful run. If the last pick conflicts and the user commits with `CommitCommand`, the dir stays. Native `git commit` drops it there via `sequencer_post_commit_cleanup()`. Same when `getParentCommit()` throws `MultipleParentsNotAllowedException`, even for the first commit, or on the FAILED return. `ResetCommand` doesn\u0027t clear it either. Without `--abort`/`--quit` in JGit, EGit users then have to delete `.git/sequencer` by hand. Could we validate the commits before `begin()`, clean up in `CommitCommand` when the todo only holds the committed pick, or add quit/abort in this change?",
+      "range": {
+        "startLine": 154,
+        "startChar": 0,
+        "endLine": 164,
+        "endChar": 5
+      },
+      "revId": "299214589d3fbf31031d583c20216add93e84356",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
