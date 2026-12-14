@@ -1590,7 +1590,7 @@ public abstract class Repository implements AutoCloseable {
 	 *
 	 * @return configured {@link CheckoutLimits}; defaults to
 	 *         {@link CheckoutLimits#UNLIMITED}
-	 * @since 8.0
+	 * @since 8.1
 	 */
 	@NonNull
 	public CheckoutLimits getCheckoutLimits() {

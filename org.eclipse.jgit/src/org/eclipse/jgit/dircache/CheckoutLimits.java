@@ -29,7 +29,7 @@ import org.eclipse.jgit.internal.JGitText;
  * @param maxFiles
  *            maximum files written during a single checkout operation
  *            ({@code 0} for unlimited)
- * @since 8.0
+ * @since 8.1
  */
 public record CheckoutLimits(long maxBytes, int maxFiles) {
 	/** No write limits on checkout operations. */
