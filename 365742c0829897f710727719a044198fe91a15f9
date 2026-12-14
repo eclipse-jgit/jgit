@@ -51,6 +51,23 @@
       "parentUuid": "6db8bbb1_2a613bc7",
       "revId": "365742c0829897f710727719a044198fe91a15f9",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ba2f5c91_76f173b1",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/GitHook.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 228,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:53:39Z",
+      "side": 1,
+      "message": "```suggestion\n\t\tFile gitDir \u003d repository.getCommonDirectory();\n```",
+      "revId": "365742c0829897f710727719a044198fe91a15f9",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
