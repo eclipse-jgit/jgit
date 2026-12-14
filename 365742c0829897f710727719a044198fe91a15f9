@@ -33,6 +33,24 @@
       "message": "NIT: in case someone decides to work with worktrees later:\n\n```suggestion\n\t\tFile path \u003d new File(new File(repo.getCommonDirectory(), Constants.HOOKS),\n```",
       "revId": "365742c0829897f710727719a044198fe91a15f9",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "496cff63_ac7286c3",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/util/HookTest.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 433,
+      "author": {
+        "id": 1000671
+      },
+      "writtenOn": "2026-12-14T23:51:43Z",
+      "side": 1,
+      "message": "yes, this should use `getCommonDirectory()`",
+      "parentUuid": "6db8bbb1_2a613bc7",
+      "revId": "365742c0829897f710727719a044198fe91a15f9",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
