@@ -55,4 +55,5 @@ Import-Package: net.bytebuddy.agent;version="[1.9.0,2.0.0)",
  org.junit.runner;version="[4.13,5.0.0)",
  org.junit.runners;version="[4.13.0,5.0.0)",
  org.mockito;version="[5.4.0,6.0.0)",
+ org.mockito.stubbing;version="[5.4.0,6.0.0)",
  org.slf4j;version="[1.7.0,3.0.0)"
