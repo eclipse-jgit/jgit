@@ -219,7 +219,7 @@ public class InitCommand implements Callable<Git> {
 	 *            the factory to use, or {@code null} to use the default
 	 *            {@link RepositoryBuilder}
 	 * @return {@code this} (for chaining calls).
-	 * @since 8.0
+	 * @since 8.1
 	 */
 	public InitCommand setRepositoryBuilderFactory(
 			@Nullable RepositoryBuilderFactory factory) {

@@ -603,7 +603,7 @@ public class CloneCommand extends TransportCommand<CloneCommand, Git> {
 	 *            the factory to use, or {@code null} to use the default
 	 *            {@link org.eclipse.jgit.lib.RepositoryBuilder}
 	 * @return {@code this} (for chaining calls).
-	 * @since 8.0
+	 * @since 8.1
 	 */
 	public CloneCommand setRepositoryBuilderFactory(
 			@Nullable RepositoryBuilderFactory factory) {
