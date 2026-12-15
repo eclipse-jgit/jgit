@@ -1507,6 +1507,171 @@ public class UploadPackTest {
 	}
 
 	@Test
+	public void testV2FetchDeepenRelative() throws Exception {
+		RevCommit one = remote.commit().message("one").create();
+		RevCommit two = remote.commit().message("two").parent(one).create();
+		RevCommit three = remote.commit().message("three").parent(two)
+				.create();
+		RevCommit four = remote.commit().message("four").parent(three)
+				.create();
+		RevCommit five = remote.commit().message("five").parent(four)
+				.create();
+		remote.update("branch1", five);
+
+		// The client has "three" (shallow) and "four", and fetches "five".
+		// "deepen 1" with deepen-relative deepens by one commit below the
+		// client's shallow boundary, whereas an absolute "deepen 1" would
+		// make "five" shallow.
+		ByteArrayInputStream recvStream = uploadPackV2(
+			"command=fetch\n",
+			PacketLineIn.delimiter(),
+			"shallow " + three.toObjectId().getName() + "\n",
+			"deepen 1\n",
+			"deepen-relative\n",
+			"want " + five.toObjectId().getName() + "\n",
+			"have " + four.toObjectId().getName() + "\n",
+			"done\n",
+				PacketLineIn.end());
+		PacketLineIn pckIn = new PacketLineIn(recvStream);
+		assertThat(pckIn.readString(), is("shallow-info"));
+		assertThat(pckIn.readString(), is("shallow " + two.toObjectId().getName()));
+		assertThat(pckIn.readString(), is("unshallow " + three.toObjectId().getName()));
+		assertTrue(PacketLineIn.isDelimiter(pckIn.readString()));
+		assertThat(pckIn.readString(), is("packfile"));
+		parsePack(recvStream);
+		assertTrue(client.getObjectDatabase().has(five.toObjectId()));
+		assertTrue(client.getObjectDatabase().has(two.toObjectId()));
+	}
+
+	@Test
+	public void testV2FetchDeepenRelative_beyondMergedBranch()
+			throws Exception {
+		RevCommit one = remote.commit().message("one").create();
+		RevCommit two = remote.commit().message("two").parent(one).create();
+		RevCommit three = remote.commit().message("three").parent(two)
+				.create();
+		RevCommit four = remote.commit().message("four").parent(three)
+				.create();
+		RevCommit five = remote.commit().message("five").parent(four)
+				.create();
+		RevCommit merge = remote.commit().message("merge").parent(three)
+				.parent(five).create();
+		remote.update("branch1", merge);
+
+		// A clone with depth 3 of "merge" is shallow at "two" and "four".
+		// Deepening it by one reaches "one" through "two", and "three" is
+		// already reachable at depth 2, so both shallow commits go away.
+		ByteArrayInputStream recvStream = uploadPackV2(
+			"command=fetch\n",
+			PacketLineIn.delimiter(),
+			"shallow " + two.toObjectId().getName() + "\n",
+			"shallow " + four.toObjectId().getName() + "\n",
+			"deepen 1\n",
+			"deepen-relative\n",
+			"want " + merge.toObjectId().getName() + "\n",
+			"have " + merge.toObjectId().getName() + "\n",
+			"done\n",
+				PacketLineIn.end());
+		PacketLineIn pckIn = new PacketLineIn(recvStream);
+		assertThat(pckIn.readString(), is("shallow-info"));
+		assertThat(pckIn.readString(), is("shallow " + one.toObjectId().getName()));
+		assertThat(
+			Arrays.asList(pckIn.readString(), pckIn.readString()),
+			containsInAnyOrder(
+				"unshallow " + two.toObjectId().getName(),
+				"unshallow " + four.toObjectId().getName()));
+		assertTrue(PacketLineIn.isDelimiter(pckIn.readString()));
+		assertThat(pckIn.readString(), is("packfile"));
+		parsePack(recvStream);
+		assertTrue(client.getObjectDatabase().has(one.toObjectId()));
+		assertTrue(client.getObjectDatabase().has(three.toObjectId()));
+	}
+
+	@Test
+	public void testV2FetchDeepenRelative_noReachableShallow()
+			throws Exception {
+		RevCommit unrelated = remote.commit().message("unrelated").create();
+		RevCommit one = remote.commit().message("one").create();
+		RevCommit two = remote.commit().message("two").parent(one).create();
+		remote.update("branch1", two);
+		remote.update("branch2", unrelated);
+
+		// None of the client's shallow commits is reachable from the
+		// wants, so like C Git, the full history is sent.
+		ByteArrayInputStream recvStream = uploadPackV2(
+			"command=fetch\n",
+			PacketLineIn.delimiter(),
+			"shallow " + unrelated.toObjectId().getName() + "\n",
+			"deepen 1\n",
+			"deepen-relative\n",
+			"want " + two.toObjectId().getName() + "\n",
+			"done\n",
+				PacketLineIn.end());
+		PacketLineIn pckIn = new PacketLineIn(recvStream);
+		assertThat(pckIn.readString(), is("shallow-info"));
+		assertTrue(PacketLineIn.isDelimiter(pckIn.readString()));
+		assertThat(pckIn.readString(), is("packfile"));
+		parsePack(recvStream);
+		assertTrue(client.getObjectDatabase().has(two.toObjectId()));
+		assertTrue(client.getObjectDatabase().has(one.toObjectId()));
+	}
+
+	@Test
+	public void testV2FetchDeepenRelative_clientNotShallow() throws Exception {
+		RevCommit one = remote.commit().message("one").create();
+		RevCommit two = remote.commit().message("two").parent(one).create();
+		RevCommit three = remote.commit().message("three").parent(two)
+				.create();
+		remote.update("branch1", three);
+
+		// "git fetch --deepen=1" in a full clone does not limit the history.
+		ByteArrayInputStream recvStream = uploadPackV2(
+			"command=fetch\n",
+			PacketLineIn.delimiter(),
+			"deepen 1\n",
+			"deepen-relative\n",
+			"want " + three.toObjectId().getName() + "\n",
+			"have " + two.toObjectId().getName() + "\n",
+			"done\n",
+				PacketLineIn.end());
+		PacketLineIn pckIn = new PacketLineIn(recvStream);
+		assertThat(pckIn.readString(), is("shallow-info"));
+		assertTrue(PacketLineIn.isDelimiter(pckIn.readString()));
+		assertThat(pckIn.readString(), is("packfile"));
+		parsePack(recvStream);
+		assertTrue(client.getObjectDatabase().has(three.toObjectId()));
+		assertFalse(client.getObjectDatabase().has(two.toObjectId()));
+	}
+
+	@Test
+	public void testV1FetchDeepenRelative() throws Exception {
+		RevCommit one = remote.commit().message("one").create();
+		RevCommit two = remote.commit().message("two").parent(one).create();
+		RevCommit three = remote.commit().message("three").parent(two)
+				.create();
+		RevCommit four = remote.commit().message("four").parent(three)
+				.create();
+		remote.update("branch1", four);
+
+		ByteArrayInputStream recvStream = uploadPackV1(
+				"want " + four.toObjectId().getName()
+						+ " side-band-64k deepen-relative\n",
+				"shallow " + three.toObjectId().getName() + "\n",
+				"deepen 1\n",
+				PacketLineIn.end(),
+				"have " + four.toObjectId().getName() + "\n",
+				"done\n",
+				PacketLineIn.end());
+		PacketLineIn pckIn = new PacketLineIn(recvStream);
+		assertThat(pckIn.readString(), is("unshallow " + three.toObjectId().getName()));
+		assertThat(pckIn.readString(), is("shallow " + two.toObjectId().getName()));
+		assertTrue(PacketLineIn.isEnd(pckIn.readString()));
+		assertThat(pckIn.readString(), is("ACK " + four.toObjectId().getName()));
+		parsePack(recvStream);
+		assertTrue(client.getObjectDatabase().has(two.toObjectId()));
+	}
+
+	@Test
 	public void testV2FetchShallowSince() throws Exception {
 		PersonIdent person = new PersonIdent(remote.getRepository());
 

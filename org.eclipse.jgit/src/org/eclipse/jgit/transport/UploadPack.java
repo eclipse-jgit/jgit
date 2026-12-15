@@ -1060,6 +1060,7 @@ public class UploadPack implements Closeable {
 		List<ObjectId> unshallowCommits = new ArrayList<>();
 		List<ObjectId> deepenNots = emptyList();
 		FetchRequest req;
+		int depth = 0;
 		try {
 			if (biDirectionalPipe)
 				sendAdvertisedRefs(new PacketLineOutRefAdvertiser(pckOut));
@@ -1099,7 +1100,8 @@ public class UploadPack implements Closeable {
 
 			deepenNots = parseDeepenNots(req.getDeepenNots());
 			if (req.getDepth() != 0 || req.getDeepenSince() != 0 || !req.getDeepenNots().isEmpty()) {
-				computeShallowsAndUnshallows(req, shallow -> {
+				depth = absoluteDepth(req);
+				computeShallowsAndUnshallows(req, depth, shallow -> {
 					pckOut.writeString(PACKET_SHALLOW + shallow.name() + '\n');
 				}, unshallow -> {
 					pckOut.writeString(
@@ -1136,8 +1138,9 @@ public class UploadPack implements Closeable {
 		}
 
 		if (sendPack) {
-			sendPack(accumulator, req, refs == null ? null : refs.values(),
-					unshallowCommits, deepenNots, pckOut);
+			sendPack(accumulator, req, depth,
+					refs == null ? null : refs.values(), unshallowCommits,
+					deepenNots, pckOut);
 		}
 	}
 
@@ -1246,8 +1249,10 @@ public class UploadPack implements Closeable {
 		if (!req.getClientShallowCommits().isEmpty()) {
 			verifyClientShallow(req.getClientShallowCommits());
 		}
+		int depth = 0;
 		if (mayHaveShallow) {
-			computeShallowsAndUnshallows(req,
+			depth = absoluteDepth(req);
+			computeShallowsAndUnshallows(req, depth,
 					shallowCommit -> shallowCommits.add(shallowCommit),
 					unshallowCommit -> unshallowCommits.add(unshallowCommit),
 					deepenNots);
@@ -1321,6 +1326,7 @@ public class UploadPack implements Closeable {
 
 			sendPack(accumulator,
 					req,
+					depth,
 					req.getClientCapabilities().contains(OPTION_INCLUDE_TAG)
 						? db.getRefDatabase().getRefsByPrefix(R_TAGS)
 						: null,
@@ -1469,21 +1475,64 @@ public class UploadPack implements Closeable {
 	}
 
 	/*
+	 * Returns the depth of the shallow history to send, counted from the
+	 * wants, or 0 if it is not limited by depth. With deepen-relative, the
+	 * requested depth is counted from the client's current shallow boundary
+	 * instead, which is converted like C Git does: the depth of the nearest
+	 * client shallow commit is added. If none is reachable from the wants, the
+	 * history is not limited.
+	 *
+	 * Call it before computeShallowsAndUnshallows(), which removes the
+	 * unshallowed commits from the client's shallow commits.
+	 */
+	private int absoluteDepth(FetchRequest req) throws IOException {
+		int depth = req.getDepth();
+		if (depth == 0
+				|| !req.getClientCapabilities().contains(OPTION_DEEPEN_RELATIVE)) {
+			return depth;
+		}
+		Set<ObjectId> clientShallowCommits = req.getClientShallowCommits();
+		if (clientShallowCommits.isEmpty()) {
+			return 0;
+		}
+		try (DepthWalk.RevWalk depthWalk = new DepthWalk.RevWalk(
+				walk.getObjectReader(), Integer.MAX_VALUE)) {
+			for (ObjectId o : req.getWantIds()) {
+				try {
+					depthWalk.markRoot(depthWalk.parseCommit(o));
+				} catch (IncorrectObjectTypeException notCommit) {
+					// Ignore non-commits in this loop.
+				}
+			}
+			// The walk is breadth-first, so the first client shallow commit
+			// it returns is the nearest one.
+			RevCommit c;
+			while ((c = depthWalk.next()) != null) {
+				if (clientShallowCommits.contains(c)) {
+					long d = (long) depth + ((DepthWalk.Commit) c).getDepth()
+							+ 1;
+					return (int) Math.min(d, Integer.MAX_VALUE);
+				}
+			}
+		}
+		return 0;
+	}
+
+	/*
 	 * Determines what object ids must be marked as shallow or unshallow for the
 	 * client.
 	 */
-	private void computeShallowsAndUnshallows(FetchRequest req,
+	private void computeShallowsAndUnshallows(FetchRequest req, int depth,
 			IOConsumer<ObjectId> shallowFunc,
 			IOConsumer<ObjectId> unshallowFunc,
 			List<ObjectId> deepenNots)
 			throws IOException {
-		if (req.getClientCapabilities().contains(OPTION_DEEPEN_RELATIVE)) {
-			// TODO(jonathantanmy): Implement deepen-relative
-			throw new UnsupportedOperationException();
+		if (depth == 0 && req.getDeepenSince() == 0 && deepenNots.isEmpty()) {
+			// A relative deepen of a history that is not limited: no commit
+			// becomes shallow or unshallow.
+			return;
 		}
-
-		int walkDepth = req.getDepth() == 0 ? Integer.MAX_VALUE
-				: req.getDepth() - 1;
+		int walkDepth = depth == 0 ? Integer.MAX_VALUE : depth - 1;
 		try (DepthWalk.RevWalk depthWalk = new DepthWalk.RevWalk(
 				walk.getObjectReader(), walkDepth)) {
 
@@ -2287,6 +2336,9 @@ public class UploadPack implements Closeable {
 	 *            where to write statistics about the content of the pack.
 	 * @param req
 	 *            request in process
+	 * @param depth
+	 *            depth of the shallow history to send, counted from the wants,
+	 *            or 0 if the history is not limited by depth
 	 * @param allTags
 	 *            refs to search for annotated tags to include in the pack if
 	 *            the {@link GitProtocolConstants#OPTION_INCLUDE_TAG} capability
@@ -2302,6 +2354,7 @@ public class UploadPack implements Closeable {
 	 */
 	private void sendPack(PackStatistics.Accumulator accumulator,
 			FetchRequest req,
+			int depth,
 			@Nullable Collection<Ref> allTags,
 			List<ObjectId> unshallowCommits,
 			List<ObjectId> deepenNots,
@@ -2327,11 +2380,11 @@ public class UploadPack implements Closeable {
 				pm = new SideBandProgressMonitor(msgOut);
 			}
 
-			sendPack(pm, pckOut, packOut, req, accumulator, allTags,
+			sendPack(pm, pckOut, packOut, req, depth, accumulator, allTags,
 					unshallowCommits, deepenNots);
 			pckOut.end();
 		} else {
-			sendPack(NullProgressMonitor.INSTANCE, pckOut, rawOut, req,
+			sendPack(NullProgressMonitor.INSTANCE, pckOut, rawOut, req, depth,
 					accumulator, allTags, unshallowCommits, deepenNots);
 		}
 	}
@@ -2347,6 +2400,9 @@ public class UploadPack implements Closeable {
 	 *            packfile output
 	 * @param req
 	 *            request being processed
+	 * @param depth
+	 *            depth of the shallow history to send, counted from the wants,
+	 *            or 0 if the history is not limited by depth
 	 * @param accumulator
 	 *            where to write statistics about the content of the pack.
 	 * @param allTags
@@ -2361,7 +2417,7 @@ public class UploadPack implements Closeable {
 	 *             if an error occurred while generating or writing the pack.
 	 */
 	private void sendPack(ProgressMonitor pm, PacketLineOut pckOut,
-			OutputStream packOut, FetchRequest req,
+			OutputStream packOut, FetchRequest req, int depth,
 			PackStatistics.Accumulator accumulator,
 			@Nullable Collection<Ref> allTags, List<ObjectId> unshallowCommits,
 			List<ObjectId> deepenNots) throws IOException {
@@ -2388,7 +2444,7 @@ public class UploadPack implements Closeable {
 				pw.setUseCachedPacks(false);
 			}
 			pw.setUseBitmaps(
-					req.getDepth() == 0
+					depth == 0
 							&& req.getClientShallowCommits().isEmpty()
 							&& req.getFilterSpec().getTreeDepthLimit() == -1);
 			pw.setClientShallowCommits(req.getClientShallowCommits());
@@ -2419,10 +2475,9 @@ public class UploadPack implements Closeable {
 			refs = null;
 
 			RevWalk rw = walk;
-			if (req.getDepth() > 0 || req.getDeepenSince() != 0 || !deepenNots.isEmpty()) {
-				int walkDepth = req.getDepth() == 0 ? Integer.MAX_VALUE
-						: req.getDepth() - 1;
-				pw.setShallowPack(req.getDepth(), unshallowCommits);
+			if (depth > 0 || req.getDeepenSince() != 0 || !deepenNots.isEmpty()) {
+				int walkDepth = depth == 0 ? Integer.MAX_VALUE : depth - 1;
+				pw.setShallowPack(depth, unshallowCommits);
 
 				// dw borrows the reader from walk which is closed by #close
 				@SuppressWarnings("resource")
