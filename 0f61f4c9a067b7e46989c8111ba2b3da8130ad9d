@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "28e9f5ae_fb69c02b",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 1022030
+      },
+      "writtenOn": "2026-12-15T00:47:48Z",
+      "side": 1,
+      "message": "Does this depend on any of the CLOCK changes? If not, maybe you can base it on the tip?",
+      "revId": "0f61f4c9a067b7e46989c8111ba2b3da8130ad9d",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
