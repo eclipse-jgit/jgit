@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "35922de5_8833000c",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 12
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-15T13:22:57Z",
+      "side": 1,
+      "message": "Additional test cases for single commit pick/revert during stopped multi-commit pick/revert added in PS 12",
+      "revId": "d3b4d4578ba92fe7f5dff0a54cd3b474ed49c3c6",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
