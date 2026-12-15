@@ -72,6 +72,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "677a42df_863fdc5b",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/api/CherryPickCommandTest.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 72,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-15T10:42:18Z",
+      "side": 1,
+      "message": "Sorry for the confusion, I didn\u0027t realize I\u0027ve accidentally changed the contents of the file written here. Now it\u0027s fixed.",
+      "parentUuid": "764295b7_adf7f84a",
+      "range": {
+        "startLine": 72,
+        "startChar": 3,
+        "endLine": 72,
+        "endChar": 64
+      },
+      "revId": "299214589d3fbf31031d583c20216add93e84356",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "8ba97639_1441f56b",
@@ -133,6 +157,30 @@
       "side": 1,
       "message": "I think you missed the parenthesis. `\u0026\u0026` binds tighter than `||` here, so this is `(size \u003e 1 \u0026\u0026 inProgress) || CPH || RH`. A single pick is still rejected whenever `CHERRY_PICK_HEAD`/`REVERT_HEAD` is around, which native Git doesn\u0027t do and the commit message says is unaffected. Errorprone\u0027s OperatorPrecedence also flags it as an error, so `//org.eclipse.jgit:jgit` doesn\u0027t build with Bazel. Same in `RevertCommand`. The single-pick asserts in `testSequencerStateWrittenOnMultiCommitConflict` only pass because of this, so they\u0027d need two commits.",
       "parentUuid": "8fdb0aae_1ab86cf0",
+      "range": {
+        "startLine": 115,
+        "startChar": 0,
+        "endLine": 120,
+        "endChar": 4
+      },
+      "revId": "299214589d3fbf31031d583c20216add93e84356",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "1e60cb64_a1c8886c",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/api/CherryPickCommand.java",
+        "patchSetId": 7
+      },
+      "lineNbr": 120,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-15T10:42:18Z",
+      "side": 1,
+      "message": "You\u0027re right, I\u0027ve missed the parenthesis. Fixed in PS10",
+      "parentUuid": "a852a705_17f56a3e",
       "range": {
         "startLine": 115,
         "startChar": 0,
