@@ -16,6 +16,24 @@
       "message": "Does this depend on any of the CLOCK changes? If not, maybe you can base it on the tip?",
       "revId": "0f61f4c9a067b7e46989c8111ba2b3da8130ad9d",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "836750fc_12892e26",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 1,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-15T08:43:35Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "28e9f5ae_fb69c02b",
+      "revId": "0f61f4c9a067b7e46989c8111ba2b3da8130ad9d",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
