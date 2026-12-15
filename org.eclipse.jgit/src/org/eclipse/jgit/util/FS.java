@@ -1949,8 +1949,10 @@ public abstract class FS {
 		if (runDirectory == null) {
 			return new ProcessResult(Status.NOT_PRESENT);
 		}
-		String cmd = hookFile.getAbsolutePath();
-		ProcessBuilder hookProcess = runInShell(shellQuote(cmd), args);
+		ProcessBuilder hookProcess = createHookProcess(hookFile, args);
+		if (hookProcess == null) {
+			return new ProcessResult(Status.NOT_SUPPORTED);
+		}
 		hookProcess.directory(runDirectory.getAbsoluteFile());
 		Map<String, String> environment = hookProcess.environment();
 		environment.put(Constants.GIT_DIR_KEY,
@@ -1973,6 +1975,26 @@ public abstract class FS {
 					JGitText.get().exceptionHookExecutionInterrupted,
 							hookName), e);
 		}
+	}
+
+	/**
+	 * Create the process that runs a hook. Caller finishes populating
+	 * directory and environment.
+	 * <p>
+	 * This default implementation runs the hook file through
+	 * {@link #runInShell(String, String[])}.
+	 * </p>
+	 *
+	 * @param hookFile
+	 *            the hook to run
+	 * @param args
+	 *            arguments to pass to the hook
+	 * @return a partially completed process builder, or {@code null} if hooks
+	 *         cannot be run
+	 */
+	@Nullable
+	ProcessBuilder createHookProcess(File hookFile, String[] args) {
+		return runInShell(shellQuote(hookFile.getAbsolutePath()), args);
 	}
 
 	/**

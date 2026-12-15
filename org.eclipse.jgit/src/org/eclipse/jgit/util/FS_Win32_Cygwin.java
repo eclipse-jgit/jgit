@@ -114,6 +114,12 @@ public class FS_Win32_Cygwin extends FS_Win32 {
 	}
 
 	@Override
+	ProcessBuilder createHookProcess(File hookFile, String[] args) {
+		// Cygwin's shell runs hooks; don't look for Git for Windows
+		return runInShell(shellQuote(hookFile.getAbsolutePath()), args);
+	}
+
+	@Override
 	String shellQuote(String cmd) {
 		return QuotedString.BOURNE.quote(cmd.replace(File.separatorChar, '/'));
 	}

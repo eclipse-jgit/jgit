@@ -50,6 +50,9 @@ import org.eclipse.jgit.transport.RemoteRefUpdate;
 import org.eclipse.jgit.transport.TrackingRefUpdate;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.util.FS;
+import org.eclipse.jgit.util.FileUtils;
+import org.eclipse.jgit.util.ProcessResult;
+import org.junit.Assume;
 import org.junit.Test;
 
 public class PushCommandTest extends RepositoryTestCase {
@@ -101,6 +104,7 @@ public class PushCommandTest extends RepositoryTestCase {
 	@Test
 	public void testPrePushHook() throws JGitInternalException, IOException,
 			GitAPIException, URISyntaxException {
+		assumeHooksSupported();
 
 		// create other repository
 		Repository db2 = createWorkRepository();
@@ -133,6 +137,7 @@ public class PushCommandTest extends RepositoryTestCase {
 	@Test
 	public void testPrePushHookRedirects() throws JGitInternalException,
 			IOException, GitAPIException, URISyntaxException {
+		assumeHooksSupported();
 
 		// create other repository
 		Repository db2 = createWorkRepository();
@@ -175,6 +180,27 @@ public class PushCommandTest extends RepositoryTestCase {
 						+ " refs/heads/x " + ObjectId.zeroId().name() + '\n',
 						err);
 			}
+		}
+	}
+
+	/**
+	 * Skip the test where this platform cannot run hooks, e.g. Windows without
+	 * Git for Windows.
+	 */
+	private void assumeHooksSupported() throws IOException {
+		// Let FS_Win32 find the Git for Windows shell via the git on the PATH
+		String path = System.getenv("PATH");
+		if (path != null) {
+			mockSystemReader.setProperty("PATH", path);
+		}
+		String probe = "hook-probe";
+		File hook = writeHookFile(probe, "#!/bin/sh\nexit 0");
+		try {
+			Assume.assumeTrue("hooks are not supported on this platform",
+					FS.DETECTED.runHookIfPresent(db, probe, new String[0])
+							.getStatus() != ProcessResult.Status.NOT_SUPPORTED);
+		} finally {
+			FileUtils.delete(hook);
 		}
 	}
 

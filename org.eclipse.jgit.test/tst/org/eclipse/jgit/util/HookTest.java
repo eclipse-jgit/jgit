@@ -47,9 +47,21 @@ import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.junit.Assume;
+import org.junit.Before;
 import org.junit.Test;
 
 public class HookTest extends RepositoryTestCase {
+
+	@Override
+	@Before
+	public void setUp() throws Exception {
+		super.setUp();
+		// Let FS_Win32 find the Git for Windows shell via the git on the PATH
+		String path = System.getenv("PATH");
+		if (path != null) {
+			mockSystemReader.setProperty("PATH", path);
+		}
+	}
 
 	@Test
 	public void testFindHook() throws Exception {
@@ -475,6 +487,25 @@ public class HookTest extends RepositoryTestCase {
 	}
 
 	@Test
+	public void testRunHookPassesArgumentsVerbatim() throws Exception {
+		assumeSupportedPlatform();
+
+		writeHookFile(PreCommitHook.NAME,
+				"#!/bin/sh\nfor a in \"$@\"; do printf '[%s]\\n' \"$a\"; done");
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ProcessResult res = FS.DETECTED.runHookIfPresent(db, PreCommitHook.NAME,
+				new String[] { "with blank", "", "quote\"d", "back\\slash\\",
+						"C:\\a dir\\", "$HOME" },
+				new PrintStream(out), null, null);
+
+		assertEquals("unexpected hook output",
+				"[with blank]\n[]\n[quote\"d]\n[back\\slash\\]\n[C:\\a dir\\]\n[$HOME]\n",
+				out.toString(UTF_8));
+		assertEquals("unexpected process status", ProcessResult.Status.OK,
+				res.getStatus());
+	}
+
+	@Test
 	public void testAllCommitHooks() throws Exception {
 		assumeSupportedPlatform();
 
@@ -706,6 +737,8 @@ public class HookTest extends RepositoryTestCase {
 
 	private void assumeSupportedPlatform() {
 		Assume.assumeTrue(FS.DETECTED instanceof FS_POSIX
-				|| FS.DETECTED instanceof FS_Win32_Cygwin);
+				|| FS.DETECTED instanceof FS_Win32_Cygwin
+				|| (FS.DETECTED instanceof FS_Win32 win32
+						&& win32.getHookShell() != null));
 	}
 }
