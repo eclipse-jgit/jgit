@@ -35,6 +35,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "e6a84659_bb30441d",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/Hooks.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 101,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-15T10:10:17Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "89029bda_9d8474ba",
+      "revId": "013405a84c2cb974104bcdd7ca3814e23c71eb49",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "36cc57ed_79db9ae6",
@@ -48,6 +66,24 @@
       "writtenOn": "2026-12-15T00:00:31Z",
       "side": 1,
       "message": "```suggestion\n * @since 8.1\n```",
+      "revId": "013405a84c2cb974104bcdd7ca3814e23c71eb49",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "8cd6fb2e_40e99c40",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/hooks/PrepareCommitMsgHook.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 30,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-15T10:10:17Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "36cc57ed_79db9ae6",
       "revId": "013405a84c2cb974104bcdd7ca3814e23c71eb49",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
