@@ -34,6 +34,24 @@
       "parentUuid": "631d112d_c77aafb5",
       "revId": "0c542cfcf766a94e59c79d1ee517dcf2b281fd50",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "ec7aa758_11815c78",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackMidx.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-15T19:05:19Z",
+      "side": 1,
+      "message": "Acknowledged",
+      "parentUuid": "75f3a8f7_95d2c34f",
+      "revId": "0c542cfcf766a94e59c79d1ee517dcf2b281fd50",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
