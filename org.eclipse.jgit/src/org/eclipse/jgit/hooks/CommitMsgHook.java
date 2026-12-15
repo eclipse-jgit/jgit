@@ -9,19 +9,17 @@
  */
 package org.eclipse.jgit.hooks;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 
 import org.eclipse.jgit.api.errors.AbortedByHookException;
-import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 
 /**
  * The <code>commit-msg</code> hook implementation. This hook is run before the
  * commit and can reject the commit. It passes one argument to the hook script,
  * which is the path to the COMMIT_MSG file, relative to the repository
- * workTree.
+ * workTree, or absolute if the file is outside the workTree.
  *
  * @since 4.0
  */
@@ -102,7 +100,8 @@ public class CommitMsgHook extends GitHook<String> {
 	 * {@inheritDoc}
 	 *
 	 * This hook receives one parameter, which is the path to the file holding
-	 * the current commit-msg, relative to the repository's work tree.
+	 * the current commit-msg, relative to the repository's work tree, or
+	 * absolute if the file is outside the work tree.
 	 */
 	@Override
 	protected String[] getParameters() {
@@ -111,15 +110,11 @@ public class CommitMsgHook extends GitHook<String> {
 
 	/**
 	 * @return The path to the commit edit message file relative to the
-	 *         repository's work tree, or null if the repository is bare.
+	 *         repository's work tree (absolute if outside of it), or null if
+	 *         the repository is bare.
 	 */
 	private String getCommitEditMessageFilePath() {
-		File gitDir = getRepository().getDirectory();
-		if (gitDir == null) {
-			return null;
-		}
-		return Repository.stripWorkDir(getRepository().getWorkTree(), new File(
-				gitDir, Constants.COMMIT_EDITMSG));
+		return getCommitEditMessageFilePath(getRepository());
 	}
 
 	/**
