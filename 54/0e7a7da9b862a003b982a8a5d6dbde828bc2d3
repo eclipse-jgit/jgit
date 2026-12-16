@@ -1,0 +1,8 @@
+Code-Review+2: David Ostrovsky <david.ostrovsky@gmail.com>
+Verified+1: eclipse-jgit-bot <jgit-bot@eclipse.org>
+Submitted-by: David Ostrovsky <david.ostrovsky@gmail.com>
+Submitted-at: Wed, 16 Dec 2026 11:25:39 +0000
+Reviewed-on: https://review.gerrithub.io/c/eclipse-jgit/jgit/+/1266092
+Comments-Total: 2
+Project: eclipse-jgit/jgit
+Branch: refs/heads/stable-7.5
