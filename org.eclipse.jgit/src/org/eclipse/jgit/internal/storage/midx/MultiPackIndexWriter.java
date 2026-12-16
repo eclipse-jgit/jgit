@@ -28,11 +28,8 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.io.CancellableDigestOutputStream;
@@ -299,38 +296,173 @@ public class MultiPackIndexWriter {
 	 * @param ctx
 	 *            write context
 	 * @throws IOException
-	 *             erorr writing to the output stream
+	 *             error writing to the output stream
 	 */
 	private void writeRidx(WriteContext ctx) throws IOException {
-		Map<Integer, List<OffsetPosition>> packOffsets = new HashMap<>(
-				ctx.data.getPackCount());
-		// TODO(ifrade): Brute force solution loading all offsets/packs in
-		// memory. We could also iterate reverse indexes looking up
-		// their position in the midx (and discarding if the pack doesn't
-		// match).
+		int[] objsPerPack = ctx.data.getObjectsPerPack();
+		int packCount = objsPerPack.length;
+		long[][] packOffsets = new long[packCount][];
+		int[][] packPositions = new int[packCount][];
+		int[] cursors = new int[packCount];
+		for (int i = 0; i < packCount; i++) {
+			if (objsPerPack[i] > 0) {
+				packOffsets[i] = new long[objsPerPack[i]];
+				packPositions[i] = new int[objsPerPack[i]];
+			}
+		}
+
 		Iterator<MutableEntry> iterator = ctx.data.bySha1Iterator();
 		int midxPosition = 0;
 		while (iterator.hasNext()) {
 			MutableEntry e = iterator.next();
-			OffsetPosition op = new OffsetPosition(e.getOffset(), midxPosition);
-			midxPosition++;
-			packOffsets.computeIfAbsent(e.getPackId(), k -> new ArrayList<>())
-					.add(op);
+			int packId = e.getPackId();
+			int idx = cursors[packId]++;
+			packOffsets[packId][idx] = e.getOffset();
+			packPositions[packId][idx] = midxPosition++;
 		}
 
-		for (int i = 0; i < ctx.data.getPackCount(); i++) {
-			List<OffsetPosition> offsetsForPack = packOffsets.get(i);
-			if (offsetsForPack == null) {
+		for (int i = 0; i < packCount; i++) {
+			int count = cursors[i];
+			if (count == 0) {
 				continue;
 			}
-			offsetsForPack.sort(Comparator.comparing(OffsetPosition::offset));
-			byte[] ridxForPack = new byte[4 * offsetsForPack.size()];
-			for (int j = 0; j < offsetsForPack.size(); j++) {
-				NB.encodeInt32(ridxForPack, j * 4,
-						offsetsForPack.get(j).position);
+			long[] offsets = packOffsets[i];
+			int[] positions = packPositions[i];
+			sortByOffset(offsets, positions, count);
+			byte[] ridxForPack = new byte[4 * count];
+			for (int j = 0; j < count; j++) {
+				NB.encodeInt32(ridxForPack, j * 4, positions[j]);
 			}
 			ctx.out.write(ridxForPack);
+			// Release per-pack sort buffers immediately.
+			packOffsets[i] = null;
+			packPositions[i] = null;
 		}
+	}
+
+	private static void sortByOffset(long[] offsets, int[] positions, int len) {
+		if (len <= 1) {
+			return;
+		}
+		int maxDepth = 2 * (31 - Integer.numberOfLeadingZeros(len));
+		introSort(offsets, positions, 0, len - 1, maxDepth);
+	}
+
+	private static void introSort(long[] offsets, int[] positions, int low,
+			int high, int depthLimit) {
+		while (high - low > 16) {
+			if (depthLimit == 0) {
+				heapSort(offsets, positions, low, high);
+				return;
+			}
+			depthLimit--;
+			int pivotIdx = partition(offsets, positions, low, high);
+			if (pivotIdx - low < high - pivotIdx) {
+				introSort(offsets, positions, low, pivotIdx - 1, depthLimit);
+				low = pivotIdx + 1;
+			} else {
+				introSort(offsets, positions, pivotIdx + 1, high, depthLimit);
+				high = pivotIdx - 1;
+			}
+		}
+		insertionSort(offsets, positions, low, high);
+	}
+
+	private static int partition(long[] offsets, int[] positions, int low,
+			int high) {
+		int mid = (low + high) >>> 1;
+		if (compareOffsetPos(offsets[mid], positions[mid], offsets[low],
+				positions[low]) < 0) {
+			swap(offsets, positions, low, mid);
+		}
+		if (compareOffsetPos(offsets[high], positions[high], offsets[low],
+				positions[low]) < 0) {
+			swap(offsets, positions, low, high);
+		}
+		if (compareOffsetPos(offsets[mid], positions[mid], offsets[high],
+				positions[high]) < 0) {
+			swap(offsets, positions, mid, high);
+		}
+		long pivotOffset = offsets[high];
+		int pivotPos = positions[high];
+		int i = low - 1;
+		for (int j = low; j < high; j++) {
+			if (compareOffsetPos(offsets[j], positions[j], pivotOffset,
+					pivotPos) <= 0) {
+				i++;
+				swap(offsets, positions, i, j);
+			}
+		}
+		swap(offsets, positions, i + 1, high);
+		return i + 1;
+	}
+
+	private static void insertionSort(long[] offsets, int[] positions, int low,
+			int high) {
+		for (int i = low + 1; i <= high; i++) {
+			long keyOffset = offsets[i];
+			int keyPos = positions[i];
+			int j = i - 1;
+			while (j >= low && compareOffsetPos(offsets[j], positions[j],
+					keyOffset, keyPos) > 0) {
+				offsets[j + 1] = offsets[j];
+				positions[j + 1] = positions[j];
+				j--;
+			}
+			offsets[j + 1] = keyOffset;
+			positions[j + 1] = keyPos;
+		}
+	}
+
+	private static void heapSort(long[] offsets, int[] positions, int low,
+			int high) {
+		int n = high - low + 1;
+		for (int i = n / 2 - 1; i >= 0; i--) {
+			siftDown(offsets, positions, low, i, n);
+		}
+		for (int i = n - 1; i > 0; i--) {
+			swap(offsets, positions, low, low + i);
+			siftDown(offsets, positions, low, 0, i);
+		}
+	}
+
+	private static void siftDown(long[] offsets, int[] positions, int base,
+			int root, int len) {
+		while (true) {
+			int left = 2 * root + 1;
+			if (left >= len) {
+				return;
+			}
+			int largest = left;
+			int right = left + 1;
+			if (right < len && compareOffsetPos(offsets[base + right],
+					positions[base + right], offsets[base + left],
+					positions[base + left]) > 0) {
+				largest = right;
+			}
+			if (compareOffsetPos(offsets[base + largest],
+					positions[base + largest], offsets[base + root],
+					positions[base + root]) <= 0) {
+				return;
+			}
+			swap(offsets, positions, base + root, base + largest);
+			root = largest;
+		}
+	}
+
+	private static int compareOffsetPos(long offA, int posA, long offB,
+			int posB) {
+		int cmp = Long.compare(offA, offB);
+		return cmp != 0 ? cmp : Integer.compare(posA, posB);
+	}
+
+	private static void swap(long[] offsets, int[] positions, int a, int b) {
+		long tmpOff = offsets[a];
+		offsets[a] = offsets[b];
+		offsets[b] = tmpOff;
+		int tmpPos = positions[a];
+		positions[a] = positions[b];
+		positions[b] = tmpPos;
 	}
 
 	private void writeBitmappedPackfiles(WriteContext ctx) throws IOException {
@@ -397,9 +529,6 @@ public class MultiPackIndexWriter {
 		out.write(checksum);
 		out.flush();
 		return checksum;
-	}
-
-	private record OffsetPosition(long offset, int position) {
 	}
 
 	/**
