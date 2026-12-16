@@ -16,6 +16,24 @@
       "message": "Optional: consider `touch -ht 198001010000` here.\n\nThere are no symlinks in the unzipped tree, so -h is a no-op in this rule — the value is uniformity: it\u0027s the one idiom that works whether or not a tree has symlinks, so you never have to check.\n\nBazel\u0027s own src/minimize_jdk.sh already uses touch -ht, and Gerrit just unified all its stamp rules on `find . -exec touch -ht 198001010000 \u0027{}\u0027 +`.",
       "revId": "a289a4ffcd407019683727d50ed9ec5e4359b029",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "3a0165d8_57a0a538",
+        "filename": "org.eclipse.jgit/BUILD",
+        "patchSetId": 1
+      },
+      "lineNbr": 48,
+      "author": {
+        "id": 1007039
+      },
+      "writtenOn": "2026-12-16T09:14:23Z",
+      "side": 1,
+      "message": "Done, thanks!",
+      "parentUuid": "25a19b2f_15188a76",
+      "revId": "a289a4ffcd407019683727d50ed9ec5e4359b029",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
