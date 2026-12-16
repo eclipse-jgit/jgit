@@ -709,6 +709,20 @@ public class MultiPackIndexTest {
 		assertTrue(emptyBucket.isEmpty());
 	}
 
+	@Test
+	public void jgit_findBitmapPositionByOidAndGetMidxPosition()
+			throws IOException {
+		MultiPackIndex midx = createMultiPackIndex();
+		for (int shaPos = 0; shaPos < midx.getObjectCount(); shaPos++) {
+			ObjectId id = midx.getObjectAt(shaPos);
+			int bPos = midx.findBitmapPosition(id);
+			assertTrue(bPos >= 0);
+			assertEquals(shaPos, midx.getMidxPosition(bPos));
+			assertEquals(id, midx.getObjectAtBitmapPosition(bPos));
+		}
+		assertEquals(-1, midx.findBitmapPosition(ObjectId.zeroId()));
+	}
+
 	private static PackIndex indexWith(String... oids) {
 		List<FakeIndexFactory.IndexObject> idxObjs = new ArrayList<>(
 				oids.length);

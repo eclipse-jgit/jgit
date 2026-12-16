@@ -76,6 +76,21 @@ class MultiPackIndexV1 implements MultiPackIndex {
 	}
 
 	@Override
+	public int findBitmapPosition(AnyObjectId oid) {
+		int pos = idx.findMultiPackIndexPosition(oid);
+		if (pos < 0) {
+			return -1;
+		}
+		return ridx.findBitmapPosition(offsets.getPackId(pos),
+				offsets.getOffset(pos));
+	}
+
+	@Override
+	public int getMidxPosition(int bitmapPosition) {
+		return ridx.getMidxPosition(bitmapPosition);
+	}
+
+	@Override
 	public ObjectId getObjectAtBitmapPosition(int bitmapPosition) {
 		return ridx.getObjectId(bitmapPosition);
 	}
@@ -490,12 +505,18 @@ class MultiPackIndexV1 implements MultiPackIndex {
 			return -1;
 		}
 
-		public ObjectId getObjectId(int bitmapPosition) {
+		public int getMidxPosition(int bitmapPosition) {
 			if (bitmapPackOrder == null) {
+				return -1;
+			}
+			return NB.decodeInt32(bitmapPackOrder, bitmapPosition * 4);
+		}
+
+		public ObjectId getObjectId(int bitmapPosition) {
+			int midxPosition = getMidxPosition(bitmapPosition);
+			if (midxPosition < 0) {
 				return null;
 			}
-			int midxPosition = NB.decodeInt32(bitmapPackOrder,
-					bitmapPosition * 4);
 			return oids.getObjectAt(midxPosition);
 		}
 

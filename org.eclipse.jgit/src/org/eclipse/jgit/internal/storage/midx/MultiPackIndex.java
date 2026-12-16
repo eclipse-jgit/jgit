@@ -67,6 +67,28 @@ public interface MultiPackIndex extends Iterable<MultiPackIndex.MutableEntry> {
 	int findBitmapPosition(PackOffset po);
 
 	/**
+	 * Return the position in offset order (i.e. ridx or bitmap position) for
+	 * the given object id.
+	 *
+	 * @param objectId
+	 *            an object id
+	 * @return the position in the midx in offset order, or -1 if the object is
+	 *         not found or this midx has no reverse index
+	 */
+	int findBitmapPosition(AnyObjectId objectId);
+
+	/**
+	 * Position in sha1 order of the object at the specified position in offset
+	 * order (i.e. position in the ridx or bitmap).
+	 *
+	 * @param bitmapPosition
+	 *            position in the bitmap
+	 * @return position inside this midx in sha1 order, or -1 if this midx has
+	 *         no reverse index
+	 */
+	int getMidxPosition(int bitmapPosition);
+
+	/**
 	 * Object id at the specified position in offset order (i.e. position in the
 	 * ridx or bitmap)
 	 *
