@@ -949,7 +949,7 @@ public class FileRepository extends Repository {
 	 *            whether to keep a backup of the old ref storage.
 	 * @throws IOException
 	 *             on I/O problems.
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public void convertRefStorage(RefStorageFormat format, boolean writeLogs,
 			boolean backup) throws IOException {

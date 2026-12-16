@@ -12,7 +12,7 @@ package org.eclipse.jgit.lib;
 /**
  * Ref storage format of a repository, using git's native names.
  *
- * @since 8.0
+ * @since 7.9
  */
 public enum RefStorageFormat implements Config.ConfigEnum {
 	/** Files format ({@code files}). */

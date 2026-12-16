@@ -784,7 +784,7 @@ public final class ConfigConstants {
 	/**
 	 * The "files" refStorage format
 	 *
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public static final String CONFIG_REF_STORAGE_FILES = "files";
 
@@ -999,7 +999,7 @@ public final class ConfigConstants {
 	/**
 	 * The "init.defaultRefFormat" key.
 	 *
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public static final String CONFIG_KEY_DEFAULT_REF_FORMAT = "defaultRefFormat";
 

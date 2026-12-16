@@ -450,7 +450,7 @@ public class BaseRepositoryBuilder<B extends BaseRepositoryBuilder, R extends Re
 	 *            {@code files}, {@code reftable}, or {@code null} to use the
 	 *            default or inherited format.
 	 * @return {@code this} (for chaining calls).
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public B setRefStorageFormat(String format) {
 		this.refStorageFormat = format;
@@ -466,7 +466,7 @@ public class BaseRepositoryBuilder<B extends BaseRepositoryBuilder, R extends Re
 	 *            the ref storage format, or {@code null} to use the default or
 	 *            inherited format.
 	 * @return {@code this} (for chaining calls).
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public B setRefStorageFormat(RefStorageFormat format) {
 		return setRefStorageFormat(
@@ -477,7 +477,7 @@ public class BaseRepositoryBuilder<B extends BaseRepositoryBuilder, R extends Re
 	 * Get the ref storage format requested for a repository being created.
 	 *
 	 * @return the requested ref storage format, or {@code null} if none.
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public String getRefStorageFormat() {
 		return refStorageFormat;
