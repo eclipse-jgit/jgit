@@ -19,6 +19,7 @@ import java.util.List;
 
 import org.eclipse.jgit.internal.storage.reftable.ReftableWriter.Stats;
 import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.RefDatabase;
 import org.eclipse.jgit.lib.ReflogEntry;
 
 /**
@@ -201,7 +202,8 @@ public class ReftableCompactor {
 	}
 
 	private void mergeRefs(MergedReftable mr) throws IOException {
-		try (RefCursor rc = mr.allRefs()) {
+		// Stream cold tables without populating decoded caches.
+		try (RefCursor rc = mr.seekRefsWithPrefix(RefDatabase.ALL)) {
 			while (rc.next()) {
 				writer.writeRef(rc.getRef(), rc.getRef().getUpdateIndex());
 			}

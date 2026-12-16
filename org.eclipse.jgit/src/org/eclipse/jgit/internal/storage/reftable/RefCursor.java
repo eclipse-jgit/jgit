@@ -10,7 +10,10 @@
 
 package org.eclipse.jgit.internal.storage.reftable;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.io.IOException;
+import java.nio.ByteBuffer;
 
 import org.eclipse.jgit.lib.Ref;
 
@@ -19,6 +22,16 @@ import org.eclipse.jgit.lib.Ref;
  * {@link org.eclipse.jgit.internal.storage.reftable.Reftable}.
  */
 public abstract class RefCursor implements AutoCloseable {
+	static byte[] keyAfterPrefix(String prefixName) {
+		byte[] key = prefixName.getBytes(UTF_8);
+		ByteBuffer byteBuffer = ByteBuffer.allocate(key.length + 1);
+		byteBuffer.put(key);
+		// 0xFF sorts after every UTF-8 byte and cannot occur in a UTF-8 name.
+		byteBuffer.put((byte) 0xFF);
+
+		return byteBuffer.array();
+	}
+
 	/**
 	 * Check if another reference is available.
 	 *

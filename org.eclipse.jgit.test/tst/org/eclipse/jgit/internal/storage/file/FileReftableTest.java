@@ -47,6 +47,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.internal.storage.reftable.ReftableDatabase;
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.BatchRefUpdate;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
@@ -70,6 +72,82 @@ import org.junit.Test;
 
 public class FileReftableTest extends SampleDataRepositoryTestCase {
 	String bCommit;
+
+	@Test
+	public void testTableCacheRetainedAfterUpdateAndRefresh() throws Exception {
+		db.getConfig().setBoolean(ConfigConstants.CONFIG_REFTABLE_SECTION, null,
+				ConfigConstants.CONFIG_KEY_CACHE_DECODED_REF_RECORDS, true);
+		db.getConfig().save();
+		try (FileRepository repo = new FileRepository(db.getDirectory());
+				FileRepository other = new FileRepository(db.getDirectory())) {
+			FileReftableDatabase refDb = (FileReftableDatabase) repo
+					.getRefDatabase();
+			((FileReftableDatabase) other.getRefDatabase())
+					.setAutoRefresh(true);
+			BatchRefUpdate batch = refDb.newBatchUpdate();
+			ObjectId oid = ObjectId.fromString(bCommit);
+			for (int i = 0; i < 256; i++) {
+				batch.addCommand(new ReceiveCommand(ObjectId.zeroId(), oid,
+						"refs/heads/base/" + i));
+			}
+			try (RevWalk rw = new RevWalk(repo)) {
+				batch.execute(rw, NullProgressMonitor.INSTANCE);
+			}
+			for (ReceiveCommand cmd : batch.getCommands()) {
+				assertEquals(ReceiveCommand.Result.OK, cmd.getResult());
+			}
+			refDb.compactFully();
+			List<Ref> before = refDb.getRefs();
+			Ref unchanged = before.stream()
+					.filter(r -> r.getName().equals("refs/heads/base/0"))
+					.findFirst().orElseThrow();
+			assertSame(unchanged, refDb.exactRef(unchanged.getName()));
+
+			RefUpdate update = refDb.newUpdate("refs/heads/appended", false);
+			update.setNewObjectId(oid);
+			assertEquals(Result.NEW, update.update());
+			List<Ref> after = refDb.getRefs();
+			assertEquals(before.size() + 1, after.size());
+			assertSame(unchanged, after.stream()
+					.filter(r -> r.getName().equals(unchanged.getName()))
+					.findFirst().orElseThrow());
+
+			RefUpdate external = other.getRefDatabase()
+					.newUpdate("refs/heads/external", false);
+			external.setNewObjectId(oid);
+			assertEquals(Result.NEW, external.update());
+			ObjectId changedId = other.exactRef("refs/heads/a").getObjectId();
+			RefUpdate changed = other.getRefDatabase()
+					.newUpdate("refs/heads/base/1", false);
+			changed.setNewObjectId(changedId);
+			assertEquals(Result.FORCED, changed.forceUpdate());
+			RefUpdate deleted = other.getRefDatabase()
+					.newUpdate("refs/heads/base/2", false);
+			deleted.setForceUpdate(true);
+			assertEquals(Result.FORCED, deleted.delete());
+			refDb.refresh();
+			assertEquals(changedId,
+					refDb.exactRef("refs/heads/base/1").getObjectId());
+			assertNull(refDb.exactRef("refs/heads/base/2"));
+			List<Ref> prefix = refDb.getRefsByPrefix("refs/heads/base/");
+			assertEquals(255, prefix.size());
+			assertEquals(changedId, prefix.stream()
+					.filter(r -> r.getName().equals("refs/heads/base/1"))
+					.findFirst().orElseThrow().getObjectId());
+			assertFalse(prefix.stream()
+					.anyMatch(r -> r.getName().equals("refs/heads/base/2")));
+			List<Ref> refreshed = refDb.getRefs();
+			assertEquals(after.size(), refreshed.size());
+			assertSame(unchanged, refreshed.stream()
+					.filter(r -> r.getName().equals(unchanged.getName()))
+					.findFirst().orElseThrow());
+			refDb.compactFully();
+			assertEquals(refreshed.size(), refDb.getRefs().size());
+			assertEquals(changedId,
+					refDb.exactRef("refs/heads/base/1").getObjectId());
+			assertNull(refDb.exactRef("refs/heads/base/2"));
+		}
+	}
 
 	@Override
 	public void setUp() throws Exception {

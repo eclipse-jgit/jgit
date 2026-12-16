@@ -73,6 +73,9 @@ public class GetRefsBenchmark {
 		@Param({ "true", "false" })
 		boolean autoRefresh;
 
+		@Param({ "false", "true" })
+		boolean cacheDecodedRefRecords;
+
 		@Param({ "100", "1000", "10000", "100000" })
 		int numBranches;
 
@@ -90,6 +93,7 @@ public class GetRefsBenchmark {
 		public void setupBenchmark() throws IOException, GitAPIException {
 			// if we use RefDirectory skip autoRefresh = false
 			Assume.assumeTrue(useRefTable || autoRefresh);
+			Assume.assumeTrue(useRefTable || !cacheDecodedRefRecords);
 
 			String firstBranch = "firstbranch";
 			testDir = Files.createDirectory(Paths.get("testrepos"));
@@ -103,6 +107,11 @@ public class GetRefsBenchmark {
 			git.branchCreate().setName(firstBranch).call();
 
 			StoredConfig cfg = git.getRepository().getConfig();
+			cfg.setBoolean(ConfigConstants.CONFIG_REFTABLE_SECTION, null,
+					ConfigConstants.CONFIG_KEY_AUTOREFRESH, autoRefresh);
+			cfg.setBoolean(ConfigConstants.CONFIG_REFTABLE_SECTION, null,
+					ConfigConstants.CONFIG_KEY_CACHE_DECODED_REF_RECORDS,
+					cacheDecodedRefRecords);
 			if (useRefTable) {
 				((FileRepository) git.getRepository()).convertRefStorage(
 						ConfigConstants.CONFIG_REF_STORAGE_REFTABLE, false,
@@ -156,10 +165,22 @@ public class GetRefsBenchmark {
 
 		@TearDown
 		public void teardown() throws IOException {
+			RepositoryCache.unregister(repo);
 			repo.close();
 			FileUtils.delete(testDir.toFile(),
 					FileUtils.RECURSIVE | FileUtils.RETRY);
 		}
+	}
+
+	@Benchmark
+	@BenchmarkMode({ Mode.AverageTime })
+	@OutputTimeUnit(TimeUnit.MICROSECONDS)
+	@Warmup(iterations = 2, time = 100, timeUnit = TimeUnit.MILLISECONDS)
+	@Measurement(iterations = 2, time = 5, timeUnit = TimeUnit.SECONDS)
+	@Fork(2)
+	public void testGetAllRefs(Blackhole blackhole, BenchmarkState state)
+			throws IOException {
+		blackhole.consume(state.repo.getRefDatabase().getRefs());
 	}
 
 	@Benchmark

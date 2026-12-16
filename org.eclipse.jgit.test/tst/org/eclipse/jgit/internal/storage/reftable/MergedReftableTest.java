@@ -38,8 +38,21 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefComparator;
 import org.eclipse.jgit.lib.SymbolicRef;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameter;
+import org.junit.runners.Parameterized.Parameters;
 
+@RunWith(Parameterized.class)
 public class MergedReftableTest {
+	@Parameters(name = "cacheDecodedRefRecords={0}")
+	public static List<Boolean> cacheModes() {
+		return List.of(Boolean.FALSE, Boolean.TRUE);
+	}
+
+	@Parameter
+	public boolean cacheDecodedRefRecords;
+
 	@Test
 	public void noTables() throws IOException {
 		MergedReftable mr = merge(new byte[0][]);
@@ -599,7 +612,7 @@ public class MergedReftableTest {
 				resolvedMaster.getUpdateIndex(), 3);
 	}
 
-	private static MergedReftable merge(byte[]... table) {
+	private MergedReftable merge(byte[]... table) throws IOException {
 		List<ReftableReader> stack = new ArrayList<>(table.length);
 		for (byte[] b : table) {
 			stack.add(read(b));
@@ -607,8 +620,14 @@ public class MergedReftableTest {
 		return new MergedReftable(stack);
 	}
 
-	private static ReftableReader read(byte[] table) {
-		return new ReftableReader(BlockSource.from(table));
+	private ReftableReader read(byte[] table) throws IOException {
+		ReftableReader reader = new ReftableReader(BlockSource.from(table),
+				cacheDecodedRefRecords);
+		if (cacheDecodedRefRecords) {
+			// Populate the cache before exercising seeks.
+			reader.allRefs().close();
+		}
+		return reader;
 	}
 
 	private static Ref ref(String name, int id) {

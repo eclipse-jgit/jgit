@@ -50,8 +50,21 @@ import org.eclipse.jgit.lib.ReflogEntry;
 import org.eclipse.jgit.lib.SymbolicRef;
 import org.hamcrest.Matchers;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameter;
+import org.junit.runners.Parameterized.Parameters;
 
+@RunWith(Parameterized.class)
 public class ReftableTest {
+	@Parameters(name = "cacheDecodedRefRecords={0}")
+	public static List<Boolean> cacheModes() {
+		return List.of(Boolean.FALSE, Boolean.TRUE);
+	}
+
+	@Parameter
+	public boolean cacheDecodedRefRecords;
+
 	private static final byte[] LAST_UTF8_CHAR = new byte[] {
 			(byte)0x10,
 			(byte)0xFF,
@@ -1143,8 +1156,14 @@ public class ReftableTest {
 		return ObjectId.fromRaw(buf);
 	}
 
-	private static ReftableReader read(byte[] table) {
-		return new ReftableReader(BlockSource.from(table));
+	private ReftableReader read(byte[] table) throws IOException {
+		ReftableReader reader = new ReftableReader(BlockSource.from(table),
+				cacheDecodedRefRecords);
+		if (cacheDecodedRefRecords) {
+			// Populate the cache before exercising seeks.
+			reader.allRefs().close();
+		}
+		return reader;
 	}
 
 	private byte[] write(Ref... refs) throws IOException {

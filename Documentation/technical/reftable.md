@@ -894,6 +894,22 @@ This strategy permits compactions to proceed independently of updates.
 Each reftable (compacted or not) is uniquely identified by its name, so open
 reftables can be cached by their name.
 
+### File backend
+
+`reftable.cacheDecodedRefRecords` caches ref records per immutable table
+reader. It is disabled by default and does not enable caching for DFS.
+The first `allRefs()` call fills the cache. Stack reloads reuse caches for
+unchanged readers. Closing a reader drops its cache reference.
+This caches each table separately, not the merged result list. Full database
+scans still merge records and construct a result list.
+
+Cached records include tombstones but exclude reflogs. Retained heap grows
+with record count and retained name bytes. Original name bytes are kept for
+cached exact and prefix searches. Merging and symbolic resolution use the
+current stack under the existing database lock.
+
+Compaction reuses existing caches without populating new ones.
+
 ## Alternatives considered
 
 ### bzip packed-refs
