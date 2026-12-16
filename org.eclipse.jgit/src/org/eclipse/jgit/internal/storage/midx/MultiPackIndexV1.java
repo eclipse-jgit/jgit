@@ -11,6 +11,7 @@
 package org.eclipse.jgit.internal.storage.midx;
 
 import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -41,12 +42,11 @@ class MultiPackIndexV1 implements MultiPackIndex {
 
 	private final byte[] checksum;
 
-	MultiPackIndexV1(int hashLength, @NonNull byte[] oidFanout,
-			@NonNull byte[] oidLookup, String[] packNames,
+	MultiPackIndexV1(int hashLength, @NonNull int[] fanoutTable,
+			@NonNull byte[][] oidBuckets, String[] packNames,
 			byte[] bitmappedPackfiles, byte[] objectOffsets,
-			byte[] largeObjectOffsets, byte[] bitmapPackOrder, byte[] checksum)
-			throws MultiPackIndexFormatException {
-		this.idx = new OidLookup(hashLength, oidFanout, oidLookup);
+			byte[] largeObjectOffsets, byte[] bitmapPackOrder, byte[] checksum) {
+		this.idx = new OidLookup(hashLength, fanoutTable, oidBuckets);
 		this.offsets = new OffsetLookup(objectOffsets, largeObjectOffsets);
 		this.packNames = packNames;
 		this.ridx = new ReverseIndex(bitmapPackOrder, idx, offsets,
@@ -199,50 +199,57 @@ class MultiPackIndexV1 implements MultiPackIndex {
 		}
 	}
 
+	static final byte[] EMPTY_BUCKET = new byte[0];
+
+	static int[] parseFanoutTable(@NonNull byte[] oidFanout)
+			throws MultiPackIndexFormatException {
+		if (oidFanout.length != OidLookup.FANOUT * 4) {
+			throw new MultiPackIndexFormatException(MessageFormat.format(
+					JGitText.get().expectedGot,
+					Integer.valueOf(OidLookup.FANOUT * 4),
+					Integer.valueOf(oidFanout.length)));
+		}
+		int[] table = new int[OidLookup.FANOUT];
+		int prev = 0;
+		for (int k = 0; k < table.length; k++) {
+			long uint32 = NB.decodeUInt32(oidFanout, k * 4);
+			if (uint32 > Integer.MAX_VALUE) {
+				throw new MultiPackIndexFormatException(
+						JGitText.get().multiPackIndexFileIsTooLargeForJgit);
+			}
+			int val = (int) uint32;
+			if (val < prev) {
+				throw new MultiPackIndexFormatException(MessageFormat.format(
+						JGitText.get().expectedGot, Integer.valueOf(prev),
+						Integer.valueOf(val)));
+			}
+			table[k] = val;
+			prev = val;
+		}
+		return table;
+	}
+
 	/**
 	 * Combines the fanout and oid list chunks, to lookup Oids with an efficient
-	 * binary search
+	 * binary search. OIDs are partitioned into 256 buckets by their first byte
+	 * to support more than {@code Integer.MAX_VALUE / hashLength} objects
+	 * without overflowing a single {@code byte[]} array.
 	 */
 	private static class OidLookup {
 
-		private static final int FANOUT = 256;
+		static final int FANOUT = 256;
 
 		private final int hashLength;
 
 		private final int[] fanoutTable;
 
-		private final byte[] oidLookup;
+		private final byte[][] oidBuckets;
 
-		/**
-		 * Initialize the MultiPackIndexIndex.
-		 *
-		 * @param hashLength
-		 *            length of object hash.
-		 * @param oidFanout
-		 *            content of OID Fanout Chunk.
-		 * @param oidLookup
-		 *            content of OID Lookup Chunk.
-		 * @throws MultiPackIndexFormatException
-		 *             MultiPackIndex file's format is different from we
-		 *             expected.
-		 */
-		OidLookup(int hashLength, @NonNull byte[] oidFanout,
-				@NonNull byte[] oidLookup)
-				throws MultiPackIndexFormatException {
+		OidLookup(int hashLength, @NonNull int[] fanoutTable,
+				@NonNull byte[][] oidBuckets) {
 			this.hashLength = hashLength;
-			this.oidLookup = oidLookup;
-
-			int[] table = new int[FANOUT];
-			long uint32;
-			for (int k = 0; k < table.length; k++) {
-				uint32 = NB.decodeUInt32(oidFanout, k * 4);
-				if (uint32 > Integer.MAX_VALUE) {
-					throw new MultiPackIndexFormatException(
-							JGitText.get().multiPackIndexFileIsTooLargeForJgit);
-				}
-				table[k] = (int) uint32;
-			}
-			this.fanoutTable = table;
+			this.fanoutTable = fanoutTable;
+			this.oidBuckets = oidBuckets;
 		}
 
 		/**
@@ -256,18 +263,18 @@ class MultiPackIndexV1 implements MultiPackIndex {
 		 */
 		int findMultiPackIndexPosition(AnyObjectId id) {
 			int levelOne = id.getFirstByte();
-			int high = fanoutTable[levelOne];
+			int bucketStart = levelOne == 0 ? 0 : fanoutTable[levelOne - 1];
+			int count = fanoutTable[levelOne] - bucketStart;
+			byte[] bucket = oidBuckets[levelOne];
 			int low = 0;
-			if (levelOne > 0) {
-				low = fanoutTable[levelOne - 1];
-			}
+			int high = count;
 			while (low < high) {
 				int mid = (low + high) >>> 1;
-				int cmp = id.compareTo(oidLookup, hashLength * mid);
+				int cmp = id.compareTo(bucket, hashLength * mid);
 				if (cmp < 0) {
 					high = mid;
 				} else if (cmp == 0) {
-					return mid;
+					return bucketStart + mid;
 				} else {
 					low = mid + 1;
 				}
@@ -275,9 +282,28 @@ class MultiPackIndexV1 implements MultiPackIndex {
 			return -1;
 		}
 
+		private int findBucket(int midxPosition) {
+			if (midxPosition < 0 || midxPosition >= getObjectCount()) {
+				throw new IndexOutOfBoundsException(midxPosition);
+			}
+			int low = 0;
+			int high = FANOUT - 1;
+			while (low < high) {
+				int mid = (low + high) >>> 1;
+				if (midxPosition < fanoutTable[mid]) {
+					high = mid;
+				} else {
+					low = mid + 1;
+				}
+			}
+			return low;
+		}
+
 		ObjectId getObjectAt(int midxPosition) {
-			int rawOffset = hashLength * midxPosition;
-			return ObjectId.fromRaw(oidLookup, rawOffset);
+			int b = findBucket(midxPosition);
+			int bucketStart = b == 0 ? 0 : fanoutTable[b - 1];
+			return ObjectId.fromRaw(oidBuckets[b],
+					(midxPosition - bucketStart) * hashLength);
 		}
 
 		void resolve(Set<ObjectId> matches, AbbreviatedObjectId id,
@@ -286,22 +312,25 @@ class MultiPackIndexV1 implements MultiPackIndex {
 				return;
 			}
 
-			if (oidLookup.length == 0) {
+			if (getObjectCount() == 0) {
 				return;
 			}
 
 			int levelOne = id.getFirstByte();
-			int high = fanoutTable[levelOne];
-			int low = 0;
-			if (levelOne > 0) {
-				low = fanoutTable[levelOne - 1];
+			int bucketStart = levelOne == 0 ? 0 : fanoutTable[levelOne - 1];
+			int count = fanoutTable[levelOne] - bucketStart;
+			if (count == 0) {
+				return;
 			}
+			byte[] bucket = oidBuckets[levelOne];
 
+			int low = 0;
+			int high = count;
 			int p = -1;
 			boolean found = false;
 			while (low < high) {
 				p = (low + high) >>> 1;
-				int cmp = id.prefixCompare(oidLookup, idOffset(p));
+				int cmp = id.prefixCompare(bucket, p * hashLength);
 				if (cmp < 0) {
 					high = p;
 				} else if (cmp == 0) {
@@ -319,23 +348,24 @@ class MultiPackIndexV1 implements MultiPackIndex {
 			// Got a match.
 			// We may have landed in the middle of the matches. Move
 			// backwards to the start of matches, then walk forwards.
-			while (0 < p && id.prefixCompare(oidLookup, idOffset(p - 1)) == 0) {
+			while (0 < p
+					&& id.prefixCompare(bucket, (p - 1) * hashLength) == 0) {
 				p--;
 			}
 
-			while (p < high && id.prefixCompare(oidLookup, idOffset(p)) == 0
+			while (p < count && id.prefixCompare(bucket, p * hashLength) == 0
 					&& matches.size() < matchLimit) {
-				matches.add(ObjectId.fromRaw(oidLookup, idOffset(p)));
+				matches.add(ObjectId.fromRaw(bucket, p * hashLength));
 				p++;
 			}
 		}
 
-		private int idOffset(int position) {
-			return position * hashLength;
-		}
-
 		long getMemorySize() {
-			return 4L + byteArrayLengh(oidLookup) + (FANOUT * 4);
+			long oidBytes = 0;
+			for (byte[] bucket : oidBuckets) {
+				oidBytes += byteArrayLengh(bucket);
+			}
+			return 4L + oidBytes + (FANOUT * 4L);
 		}
 
 		int getObjectCount() {
@@ -343,7 +373,10 @@ class MultiPackIndexV1 implements MultiPackIndex {
 		}
 
 		void readOidAt(int position, MutableObjectId output) {
-			output.fromRaw(oidLookup, idOffset(position));
+			int b = findBucket(position);
+			int bucketStart = b == 0 ? 0 : fanoutTable[b - 1];
+			output.fromRaw(oidBuckets[b],
+					(position - bucketStart) * hashLength);
 		}
 	}
 

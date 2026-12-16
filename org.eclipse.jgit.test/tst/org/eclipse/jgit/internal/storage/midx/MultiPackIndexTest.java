@@ -13,6 +13,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -637,6 +638,75 @@ public class MultiPackIndexTest {
 	public void jgit_iterator_getPackNames() throws IOException {
 		MultiPackIndex midx = createMultiPackIndex();
 		assertEquals(3, midx.iterator().getPackNames().size());
+	}
+
+	@Test
+	public void jgit_multiBucketLookupsAndResolve() throws IOException {
+		// Spread OIDs across first bytes 0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff
+		// with empty buckets between them to exercise 256-bucket OidLookup.
+		PackIndex idxOne = FakeIndexFactory.indexOf(List.of(
+				new FakeIndexFactory.IndexObject(
+						"0000000000000000000000000000000000000001", 500),
+				new FakeIndexFactory.IndexObject(
+						"7f00000000000000000000000000000000000001", 12),
+				new FakeIndexFactory.IndexObject(
+						"ff00000000000000000000000000000000000001", 1500)));
+		PackIndex idxTwo = FakeIndexFactory.indexOf(List.of(
+				new FakeIndexFactory.IndexObject(
+						"0100000000000000000000000000000000000002", 800),
+				new FakeIndexFactory.IndexObject(
+						"8000000000000000000000000000000000000002", 40),
+				new FakeIndexFactory.IndexObject(
+						"fe00000000000000000000000000000000000002", 200),
+				new FakeIndexFactory.IndexObject(
+						"ff00000000000000000000000000000000000002", 900)));
+
+		PackIndexMerger data = midxDataFor("p1", idxOne, "p2", idxTwo);
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		new MultiPackIndexWriter().write(NullProgressMonitor.INSTANCE, out,
+				data);
+		MultiPackIndex midx = MultiPackIndexLoader
+				.read(new ByteArrayInputStream(out.toByteArray()));
+
+		assertEquals(7, midx.getObjectCount());
+		for (int shaPos = 0; shaPos < midx.getObjectCount(); shaPos++) {
+			ObjectId id = midx.getObjectAt(shaPos);
+			assertEquals(shaPos, midx.findPosition(id));
+		}
+		assertEquals(-1, midx.findPosition(ObjectId
+				.fromString("4000000000000000000000000000000000000001")));
+		assertThrows(IndexOutOfBoundsException.class,
+				() -> midx.getObjectAt(-1));
+		assertThrows(IndexOutOfBoundsException.class,
+				() -> midx.getObjectAt(7));
+
+		Iterator<MultiPackIndex.MutableEntry> it = midx.iterator();
+		assertNextEntry(it, "0000000000000000000000000000000000000001", 0,
+				500);
+		assertNextEntry(it, "0100000000000000000000000000000000000002", 1,
+				800);
+		assertNextEntry(it, "7f00000000000000000000000000000000000001", 0, 12);
+		assertNextEntry(it, "8000000000000000000000000000000000000002", 1, 40);
+		assertNextEntry(it, "fe00000000000000000000000000000000000002", 1,
+				200);
+		assertNextEntry(it, "ff00000000000000000000000000000000000001", 0,
+				1500);
+		assertNextEntry(it, "ff00000000000000000000000000000000000002", 1,
+				900);
+		assertFalse(it.hasNext());
+
+		Set<ObjectId> resolved = new HashSet<>();
+		midx.resolve(resolved, AbbreviatedObjectId.fromString("ff000000"), 10);
+		assertEquals(2, resolved.size());
+		assertTrue(resolved.contains(ObjectId
+				.fromString("ff00000000000000000000000000000000000001")));
+		assertTrue(resolved.contains(ObjectId
+				.fromString("ff00000000000000000000000000000000000002")));
+
+		Set<ObjectId> emptyBucket = new HashSet<>();
+		midx.resolve(emptyBucket, AbbreviatedObjectId.fromString("40000000"),
+				10);
+		assertTrue(emptyBucket.isEmpty());
 	}
 
 	private static PackIndex indexWith(String... oids) {
