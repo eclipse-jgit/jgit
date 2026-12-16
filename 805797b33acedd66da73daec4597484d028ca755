@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "7be18aa0_2d31b063",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 18,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-16T22:36:28Z",
+      "side": 1,
+      "message": "It is not clear what this change gains, does it gain anything besides clarifying data intents? It looks like this change does twice the amount of work as previously, but with a lock held. I would expect this to impact performance.",
+      "revId": "805797b33acedd66da73daec4597484d028ca755",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
