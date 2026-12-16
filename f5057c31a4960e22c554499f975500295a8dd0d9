@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "81762dca_50fee1b9",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/dfs/ClockBlockCacheTable.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 394,
+      "author": {
+        "id": 1038403
+      },
+      "writtenOn": "2026-12-16T16:45:10Z",
+      "side": 1,
+      "message": "The sentinel will no longer be pointing to clockHand, is that OK?",
+      "revId": "f5057c31a4960e22c554499f975500295a8dd0d9",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
