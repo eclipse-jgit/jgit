@@ -41,6 +41,7 @@ import org.eclipse.jgit.internal.storage.reftable.ReftableConfig;
 import org.eclipse.jgit.internal.storage.reftable.ReftableReader;
 import org.eclipse.jgit.internal.storage.reftable.ReftableWriter;
 import org.eclipse.jgit.lib.Config;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.CoreConfig;
 import org.eclipse.jgit.lib.CoreConfig.TrustStat;
@@ -154,6 +155,9 @@ public class FileReftableStack implements AutoCloseable {
 	 */
 	private void reloadOnce(List<String> names)
 			throws IOException, FileNotFoundException {
+		boolean cacheDecodedRefRecords = configSupplier.get().getBoolean(
+				ConfigConstants.CONFIG_REFTABLE_SECTION,
+				ConfigConstants.CONFIG_KEY_CACHE_DECODED_REF_RECORDS, false);
 		Map<String, ReftableReader> current = stack.stream()
 				.collect(Collectors.toMap(e -> e.name, e -> e.reftableReader));
 
@@ -173,7 +177,8 @@ public class FileReftableStack implements AutoCloseable {
 
 					is = new FileInputStream(subtable);
 
-					t = new ReftableReader(BlockSource.from(is));
+					t = new ReftableReader(BlockSource.from(is),
+							cacheDecodedRefRecords);
 					newTables.add(t);
 				}
 

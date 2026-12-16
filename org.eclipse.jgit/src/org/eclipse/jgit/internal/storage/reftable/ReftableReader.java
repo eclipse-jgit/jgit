@@ -12,6 +12,7 @@ package org.eclipse.jgit.internal.storage.reftable;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.eclipse.jgit.internal.storage.reftable.BlockReader.decodeBlockLen;
+import static org.eclipse.jgit.internal.storage.reftable.RefCursor.keyAfterPrefix;
 import static org.eclipse.jgit.internal.storage.reftable.ReftableConstants.FILE_BLOCK_TYPE;
 import static org.eclipse.jgit.internal.storage.reftable.ReftableConstants.FILE_FOOTER_LEN;
 import static org.eclipse.jgit.internal.storage.reftable.ReftableConstants.FILE_HEADER_LEN;
@@ -48,6 +49,10 @@ import org.eclipse.jgit.util.NB;
 public class ReftableReader extends Reftable implements AutoCloseable {
 	private final BlockSource src;
 
+	private final boolean cacheDecodedRefRecords;
+
+	private ReftableDecodedRecordsCache decodedRecordsCache;
+
 	private int blockSize = -1;
 	private long minUpdateIndex;
 	private long maxUpdateIndex;
@@ -75,7 +80,21 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 	 *            the file content to read.
 	 */
 	public ReftableReader(BlockSource src) {
+		this(src, false);
+	}
+
+	/**
+	 * Initialize a reader with optional caching of decoded ref records.
+	 *
+	 * @param src
+	 *            the file content to read.
+	 * @param cacheDecodedRefRecords
+	 *            retain decoded records on the first {@link #allRefs()} call.
+	 * @since 8.1
+	 */
+	public ReftableReader(BlockSource src, boolean cacheDecodedRefRecords) {
 		this.src = src;
+		this.cacheDecodedRefRecords = cacheDecodedRefRecords;
 	}
 
 	/**
@@ -129,6 +148,16 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 
 	@Override
 	public RefCursor allRefs() throws IOException {
+		if (cacheDecodedRefRecords) {
+			if (decodedRecordsCache == null) {
+				decodedRecordsCache = ReftableDecodedRecordsCache.load(this);
+			}
+			return decodedRecordsCache.allRefs(this);
+		}
+		return scanAllRefs(false);
+	}
+
+	RefCursorImpl scanAllRefs(boolean includeAll) throws IOException {
 		if (blockSize == -1) {
 			readFileHeader();
 		}
@@ -138,27 +167,37 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 		}
 		src.adviseSequentialRead(0, refEnd);
 
-		RefCursorImpl i = new RefCursorImpl(refEnd, null, false);
+		RefCursorImpl i = new RefCursorImpl(refEnd, null, false, includeAll);
 		i.block = readBlock(0, refEnd);
 		return i;
 	}
 
 	@Override
 	public RefCursor seekRef(String refName) throws IOException {
+		if (decodedRecordsCache != null) {
+			return decodedRecordsCache.seekRef(this, refName);
+		}
 		initRefIndex();
 
 		byte[] key = refName.getBytes(UTF_8);
-		RefCursorImpl i = new RefCursorImpl(refEnd, key, false);
+		RefCursorImpl i = new RefCursorImpl(refEnd, key, false, false);
 		i.block = seek(REF_BLOCK_TYPE, key, refIndex, 0, refEnd);
 		return i;
 	}
 
 	@Override
 	public RefCursor seekRefsWithPrefix(String prefix) throws IOException {
+		if (decodedRecordsCache != null) {
+			return decodedRecordsCache.seekRefsWithPrefix(this, prefix);
+		}
+		if (prefix.isEmpty()) {
+			// Compaction uses this path to avoid caching tables it replaces.
+			return scanAllRefs(false);
+		}
 		initRefIndex();
 
 		byte[] key = prefix.getBytes(UTF_8);
-		RefCursorImpl i = new RefCursorImpl(refEnd, key, true);
+		RefCursorImpl i = new RefCursorImpl(refEnd, key, true, false);
 		i.block = seek(REF_BLOCK_TYPE, key, refIndex, 0, refEnd);
 		return i;
 	}
@@ -456,21 +495,26 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 
 	@Override
 	public void close() throws IOException {
+		decodedRecordsCache = null;
 		src.close();
 	}
 
-	private class RefCursorImpl extends RefCursor {
+	class RefCursorImpl extends RefCursor {
 		private final long scanEnd;
 		private final byte[] match;
 		private final boolean prefix;
 
+		private final boolean includeAll;
+
 		private Ref ref;
 		BlockReader block;
 
-		RefCursorImpl(long scanEnd, byte[] match, boolean prefix) {
+		RefCursorImpl(long scanEnd, byte[] match, boolean prefix,
+				boolean includeAll) {
 			this.scanEnd = scanEnd;
 			this.match = match;
 			this.prefix = prefix;
+			this.includeAll = includeAll;
 		}
 
 		@Override
@@ -494,7 +538,7 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 				}
 
 				ref = block.readRef(minUpdateIndex);
-				if (!includeDeletes && wasDeleted()) {
+				if (!includeAll && !includeDeletes && wasDeleted()) {
 					continue;
 				}
 				return true;
@@ -504,16 +548,8 @@ public class ReftableReader extends Reftable implements AutoCloseable {
 		@Override
 		public void seekPastPrefix(String prefixName) throws IOException {
 			initRefIndex();
-			byte[] key = prefixName.getBytes(UTF_8);
-			ByteBuffer byteBuffer = ByteBuffer.allocate(key.length + 1);
-			byteBuffer.put(key);
-			// Add the representation of the last byte lexicographically. Based on how UTF_8
-			// representation works, this byte will be bigger lexicographically than any
-			// UTF_8 character when translated into bytes, since 0xFF can never be a part of
-			// a UTF_8 string.
-			byteBuffer.put((byte) 0xFF);
-
-			block = seek(REF_BLOCK_TYPE, byteBuffer.array(), refIndex, 0, refEnd);
+			block = seek(REF_BLOCK_TYPE, keyAfterPrefix(prefixName), refIndex,
+					0, refEnd);
 		}
 
 		@Override

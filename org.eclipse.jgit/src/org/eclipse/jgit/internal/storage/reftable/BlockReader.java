@@ -168,6 +168,10 @@ class BlockReader {
 		}
 	}
 
+	byte[] copyRefName() {
+		return Arrays.copyOf(nameBuf, nameLen);
+	}
+
 	@Nullable
 	LongList readBlockPositionList() {
 		int n = valueType & VALUE_TYPE_MASK;
