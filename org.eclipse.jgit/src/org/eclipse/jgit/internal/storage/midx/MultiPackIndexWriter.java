@@ -28,11 +28,8 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.io.CancellableDigestOutputStream;
@@ -299,38 +296,95 @@ public class MultiPackIndexWriter {
 	 * @param ctx
 	 *            write context
 	 * @throws IOException
-	 *             erorr writing to the output stream
+	 *             error writing to the output stream
 	 */
 	private void writeRidx(WriteContext ctx) throws IOException {
-		Map<Integer, List<OffsetPosition>> packOffsets = new HashMap<>(
-				ctx.data.getPackCount());
-		// TODO(ifrade): Brute force solution loading all offsets/packs in
-		// memory. We could also iterate reverse indexes looking up
-		// their position in the midx (and discarding if the pack doesn't
-		// match).
+		int[] objsPerPack = ctx.data.getObjectsPerPack();
+		int packCount = objsPerPack.length;
+		long[][] packOffsets = new long[packCount][];
+		int[][] packPositions = new int[packCount][];
+		int[] cursors = new int[packCount];
+		for (int i = 0; i < packCount; i++) {
+			if (objsPerPack[i] > 0) {
+				packOffsets[i] = new long[objsPerPack[i]];
+				packPositions[i] = new int[objsPerPack[i]];
+			}
+		}
+
 		Iterator<MutableEntry> iterator = ctx.data.bySha1Iterator();
 		int midxPosition = 0;
 		while (iterator.hasNext()) {
 			MutableEntry e = iterator.next();
-			OffsetPosition op = new OffsetPosition(e.getOffset(), midxPosition);
-			midxPosition++;
-			packOffsets.computeIfAbsent(e.getPackId(), k -> new ArrayList<>())
-					.add(op);
+			int packId = e.getPackId();
+			int idx = cursors[packId]++;
+			packOffsets[packId][idx] = e.getOffset();
+			packPositions[packId][idx] = midxPosition++;
 		}
 
-		for (int i = 0; i < ctx.data.getPackCount(); i++) {
-			List<OffsetPosition> offsetsForPack = packOffsets.get(i);
-			if (offsetsForPack == null) {
+		for (int i = 0; i < packCount; i++) {
+			int count = cursors[i];
+			if (count == 0) {
 				continue;
 			}
-			offsetsForPack.sort(Comparator.comparing(OffsetPosition::offset));
-			byte[] ridxForPack = new byte[4 * offsetsForPack.size()];
-			for (int j = 0; j < offsetsForPack.size(); j++) {
-				NB.encodeInt32(ridxForPack, j * 4,
-						offsetsForPack.get(j).position);
+			long[] offsets = packOffsets[i];
+			int[] positions = packPositions[i];
+			sortByOffset(offsets, positions, count);
+			byte[] ridxForPack = new byte[4 * count];
+			for (int j = 0; j < count; j++) {
+				NB.encodeInt32(ridxForPack, j * 4, positions[j]);
 			}
 			ctx.out.write(ridxForPack);
+			// Release per-pack sort buffers immediately.
+			packOffsets[i] = null;
+			packPositions[i] = null;
 		}
+	}
+
+	private static void sortByOffset(long[] offsets, int[] positions, int len) {
+		quickSort(offsets, positions, 0, len - 1);
+	}
+
+	private static void quickSort(long[] offsets, int[] positions, int low,
+			int high) {
+		while (low < high) {
+			long pivot = offsets[(low + high) >>> 1];
+			int i = low;
+			int j = high;
+			while (i <= j) {
+				while (offsets[i] < pivot) {
+					i++;
+				}
+				while (offsets[j] > pivot) {
+					j--;
+				}
+				if (i <= j) {
+					swap(offsets, positions, i, j);
+					i++;
+					j--;
+				}
+			}
+			// Recurse on the smaller partition to bound stack depth to O(log n).
+			if (j - low < high - i) {
+				if (low < j) {
+					quickSort(offsets, positions, low, j);
+				}
+				low = i;
+			} else {
+				if (i < high) {
+					quickSort(offsets, positions, i, high);
+				}
+				high = j;
+			}
+		}
+	}
+
+	private static void swap(long[] offsets, int[] positions, int a, int b) {
+		long tmpOff = offsets[a];
+		offsets[a] = offsets[b];
+		offsets[b] = tmpOff;
+		int tmpPos = positions[a];
+		positions[a] = positions[b];
+		positions[b] = tmpPos;
 	}
 
 	private void writeBitmappedPackfiles(WriteContext ctx) throws IOException {
@@ -397,9 +451,6 @@ public class MultiPackIndexWriter {
 		out.write(checksum);
 		out.flush();
 		return checksum;
-	}
-
-	private record OffsetPosition(long offset, int position) {
 	}
 
 	/**
