@@ -339,7 +339,7 @@ public final class Constants {
 	 * Environment variable selecting the default ref storage format for new
 	 * repositories: {@code files} or {@code reftable}.
 	 *
-	 * @since 8.0
+	 * @since 7.9
 	 */
 	public static final String GIT_DEFAULT_REF_FORMAT_KEY = "GIT_DEFAULT_REF_FORMAT";
 
