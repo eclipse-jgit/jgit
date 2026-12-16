@@ -1,0 +1,44 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "76124ac8_d04a770b",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 3
+      },
+      "lineNbr": 16,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-16T21:42:54Z",
+      "side": 1,
+      "message": "Optional wording nit:\n\n... because ReftableDatabase already returns an unmodifiable list of matching refs.",
+      "range": {
+        "startLine": 15,
+        "startChar": 0,
+        "endLine": 16,
+        "endChar": 20
+      },
+      "revId": "eb5880056ffd395853bcaa2f4ec7eee2449627e4",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6ea77a66_e75bae6b",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-16T21:42:54Z",
+      "side": 1,
+      "message": "This follows RefDatabase’s documented recommendation to override `getRefsByPrefix` when a better implementation is available, and matches the existing DFS implementation.\n\nCould you rebase it onto current master and mark it ready for review?",
+      "revId": "eb5880056ffd395853bcaa2f4ec7eee2449627e4",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
