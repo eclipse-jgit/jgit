@@ -16,6 +16,24 @@
       "message": "The sentinel will no longer be pointing to clockHand, is that OK?",
       "revId": "f5057c31a4960e22c554499f975500295a8dd0d9",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "d17b1d40_a7654dd4",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/dfs/ClockBlockCacheTable.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 394,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-17T07:59:19Z",
+      "side": 1,
+      "message": "Yes, that was already the case: the sentinel is only the initial clockHand, and the first sweep unlinks it like any cold entry. This change only keeps a reference to it so reserveSpace() can skip its statistics. Since the sweep always leaves one entry, the hand never needs it again",
+      "parentUuid": "81762dca_50fee1b9",
+      "revId": "f5057c31a4960e22c554499f975500295a8dd0d9",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
