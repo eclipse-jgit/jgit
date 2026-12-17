@@ -1,0 +1,27 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "9764acaa_12d728b2",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexV1.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 224,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-17T21:10:43Z",
+      "side": 1,
+      "message": "Do we need this explicit boxing? Doesn\u0027t the compiler autobox for us?",
+      "range": {
+        "startLine": 224,
+        "startChar": 14,
+        "endLine": 224,
+        "endChar": 21
+      },
+      "revId": "52334a90169351d7a04574c5d07138bf5020e02e",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
