@@ -16,6 +16,24 @@
       "message": "It is not clear what this change gains, does it gain anything besides clarifying data intents? It looks like this change does twice the amount of work as previously, but with a lock held. I would expect this to impact performance.",
       "revId": "805797b33acedd66da73daec4597484d028ca755",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "665bbf25_7fc1e426",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 2
+      },
+      "lineNbr": 18,
+      "author": {
+        "id": 1039835
+      },
+      "writtenOn": "2026-12-17T08:03:37Z",
+      "side": 1,
+      "message": "It does less under the lock: each reservation used to copy and sum the 9 per-extension counters; now it reads one field. The gain is that eviction no longer depends on the DFS statistics, which lets I9b2780d801 move their updates out of the lock. I can update that here if you want.",
+      "parentUuid": "7be18aa0_2d31b063",
+      "revId": "805797b33acedd66da73daec4597484d028ca755",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
