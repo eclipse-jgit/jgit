@@ -35,10 +35,12 @@ import org.eclipse.jgit.transport.ReceiveCommand;
  * example.
  */
 public abstract class ReftableDatabase {
-	// Protects mergedTables.
+	// Protects mergedTables and lastAllRefsSize.
 	private final ReentrantLock lock = new ReentrantLock(true);
 
 	private Reftable mergedTables;
+
+	private int lastAllRefsSize;
 
 	/**
 	 * ReftableDatabase lazily initializes its merged reftable on the first read after
@@ -259,11 +261,15 @@ public abstract class ReftableDatabase {
 	 *             the reference space cannot be accessed.
 	 */
 	public List<Ref> getRefsByPrefix(String prefix) throws IOException {
-		List<Ref> all = new ArrayList<>();
+		boolean scanAll = RefDatabase.ALL.equals(prefix);
+		List<Ref> all;
 		lock.lock();
 		try {
+			all = scanAll && lastAllRefsSize > 0
+					? new ArrayList<>(lastAllRefsSize)
+					: new ArrayList<>();
 			Reftable table = reader();
-			try (RefCursor rc = RefDatabase.ALL.equals(prefix) ? table.allRefs()
+			try (RefCursor rc = scanAll ? table.allRefs()
 					: table.seekRefsWithPrefix(prefix)) {
 				while (rc.next()) {
 					Ref ref = table.resolve(rc.getRef());
@@ -271,6 +277,9 @@ public abstract class ReftableDatabase {
 						all.add(ref);
 					}
 				}
+			}
+			if (scanAll) {
+				lastAllRefsSize = all.size();
 			}
 		} finally {
 			lock.unlock();
@@ -378,6 +387,7 @@ public abstract class ReftableDatabase {
 		lock.lock();
 		try {
 			mergedTables = null;
+			lastAllRefsSize = 0;
 		} finally {
 			lock.unlock();
 		}
