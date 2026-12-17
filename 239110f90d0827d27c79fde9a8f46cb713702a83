@@ -24,6 +24,30 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "70bad98d_1b413e82",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 3
+      },
+      "lineNbr": 32,
+      "author": {
+        "id": 1040214
+      },
+      "writtenOn": "2026-12-17T23:26:41Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "e4ba0e04_a4796a9d",
+      "range": {
+        "startLine": 32,
+        "startChar": 0,
+        "endLine": 32,
+        "endChar": 26
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "acb5b9cb_421cb2a9",
@@ -37,6 +61,30 @@
       "writtenOn": "2026-12-17T11:13:54Z",
       "side": 1,
       "message": "Could you say \"the first full read after invalidation rebuilds the list, and subsequent readers reuse it\"?\n\nSeveral writes can occur before the next read, while refresh or compaction can also invalidate the cache.",
+      "range": {
+        "startLine": 42,
+        "startChar": 28,
+        "endLine": 45,
+        "endChar": 0
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b6aa96ed_c6d68810",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 3
+      },
+      "lineNbr": 45,
+      "author": {
+        "id": 1040214
+      },
+      "writtenOn": "2026-12-17T23:26:41Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "acb5b9cb_421cb2a9",
       "range": {
         "startLine": 42,
         "startChar": 28,
@@ -66,6 +114,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "15b18519_05ff82ff",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1040214
+      },
+      "writtenOn": "2026-12-17T23:26:41Z",
+      "side": 1,
+      "message": "Add the cases, let me know what you think",
+      "parentUuid": "ed0a694f_713faf56",
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "ee0df5d9_1a8d84e0",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ConfigConstants.java",
         "patchSetId": 3
@@ -77,6 +143,30 @@
       "writtenOn": "2026-12-17T11:13:54Z",
       "side": 1,
       "message": "8.1?\n\n```suggestion\n\t * @since 8.1\n```",
+      "range": {
+        "startLine": 1156,
+        "startChar": 0,
+        "endLine": 1156,
+        "endChar": 14
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "e9551ac1_6fd1b954",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ConfigConstants.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 1156,
+      "author": {
+        "id": 1040214
+      },
+      "writtenOn": "2026-12-17T23:26:41Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "ee0df5d9_1a8d84e0",
       "range": {
         "startLine": 1156,
         "startChar": 0,
