@@ -894,6 +894,10 @@ This strategy permits compactions to proceed independently of updates.
 Each reftable (compacted or not) is uniquely identified by its name, so open
 reftables can be cached by their name.
 
+Both file and DFS backends reuse the last full result count as an allocation
+hint for later full scans. The first scan establishes the count, which is
+reset when the merged reader is cleared.
+
 ### File backend
 
 `reftable.cacheDecodedRefRecords` caches ref records per immutable table
