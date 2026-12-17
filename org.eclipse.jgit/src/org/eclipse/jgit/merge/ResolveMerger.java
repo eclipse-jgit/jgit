@@ -63,6 +63,7 @@ import org.eclipse.jgit.errors.IndexWriteException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.util.CheckoutLimiter;
+import org.eclipse.jgit.lib.AnyObjectId;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -704,6 +705,11 @@ public class ResolveMerger extends ThreeWayMerger {
 			return dce;
 		}
 
+		private void addExistingTreeToIndex(byte[] path, AnyObjectId treeId)
+				throws IOException {
+			builder.addTree(path, DirCacheEntry.STAGE_0, reader, treeId);
+		}
+
 		private ObjectId insertResult(InputStream input, Attribute lfsAttribute,
 				long length) throws IOException {
 			try (LfsInputStream is = LfsFactory.getInstance()
@@ -1120,6 +1126,10 @@ public class ResolveMerger extends ThreeWayMerger {
 	 * merged version into the working-tree. If the file is dirty we would
 	 * override unsaved data.</li>
 	 * </ul>
+	 * <p>
+	 * If theirs has the same subtree as base or as ours, and the index has no
+	 * entries in it, the subtree is taken from ours as a whole and this method
+	 * is not called for the paths below it.
 	 *
 	 * @param base
 	 *            the common base for ours and theirs
@@ -1165,6 +1175,13 @@ public class ResolveMerger extends ThreeWayMerger {
 
 		if (isIndexDirty()) {
 			return false;
+		}
+
+		if (isSubtreeKeptAsOurs(modeO, modeT, modeB)) {
+			workTreeUpdater.addExistingTreeToIndex(tw.getRawPath(),
+					tw.getObjectId(T_OURS));
+			enterSubtree = false;
+			return true;
 		}
 
 		DirCacheEntry ourDce = null;
@@ -1593,6 +1610,15 @@ public class ResolveMerger extends ThreeWayMerger {
 			}
 		}
 		return strategy;
+	}
+
+	// Every path below would be kept as in OURS, without a checkout. Index
+	// entries below the path must still be checked against OURS.
+	private boolean isSubtreeKeptAsOurs(int modeO, int modeT, int modeB) {
+		return tw.getRawMode(T_INDEX) == 0 && FileMode.TREE.equals(modeO)
+				&& FileMode.TREE.equals(modeT)
+				&& ((modeB == modeT && tw.idEqual(T_BASE, T_THEIRS))
+						|| tw.idEqual(T_OURS, T_THEIRS));
 	}
 
 	private boolean isIndexDirty() {
