@@ -1420,6 +1420,48 @@ public class ConfigTest {
 	}
 
 	@Test
+	public void testPrefixAndSuffixRoundTrip() throws ConfigInvalidException {
+		String input = " \t" + WS + "\n" + "  # leading comment\n"
+				+ "  ; semicolon comment\n" + "  [foo]  # section comment\n"
+				+ "    bar = baz # inline comment\n" + "\tqux = quux\n"
+				+ "[empty]\n" + "[eof] trailing";
+		Config c = parse(input);
+		assertEquals("baz", c.getString("foo", null, "bar"));
+		assertEquals("quux", c.getString("foo", null, "qux"));
+		assertEquals(input + "\n", c.toText());
+
+		assertEquals("", parse("   ").toText());
+		assertEquals("", parse("# eof comment").toText());
+		assertEquals("[foo]\n\tbar = # eof\n",
+				parse("[foo]\n\tbar # eof").toText());
+	}
+
+	@Test
+	public void testLongPrefixAndSuffix() throws ConfigInvalidException {
+		int len = 1 << 20;
+		String comment = "#" + "a".repeat(len);
+		Config commentConfig = parse(comment + "\n[foo]\n\tbar = baz\n");
+		assertEquals("baz", commentConfig.getString("foo", null, "bar"));
+		assertEquals(comment + "\n[foo]\n\tbar = baz\n",
+				commentConfig.toText());
+
+		String indent = " ".repeat(len);
+		Config indentConfig = parse("[foo]\n" + indent + "bar = baz\n");
+		assertEquals("baz", indentConfig.getString("foo", null, "bar"));
+		assertEquals("[foo]\n" + indent + "bar = baz\n", indentConfig.toText());
+
+		String trailing = " " + "b".repeat(len);
+		Config sectionTrailing = parse("[foo]" + trailing);
+		assertEquals("[foo]" + trailing + "\n", sectionTrailing.toText());
+
+		String inline = ";" + "c".repeat(len);
+		Config inlineConfig = parse("[foo]\n\tbar = baz " + inline);
+		assertEquals("baz", inlineConfig.getString("foo", null, "bar"));
+		assertEquals("[foo]\n\tbar = baz " + inline + "\n",
+				inlineConfig.toText());
+	}
+
+	@Test
 	public void testEscapeSubsection() throws ConfigInvalidException {
 		assertSubsectionRoundTrip("", "\"\"");
 		assertSubsectionRoundTrip("x", "\"x\"");

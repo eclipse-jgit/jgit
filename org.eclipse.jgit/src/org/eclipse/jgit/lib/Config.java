@@ -1400,19 +1400,15 @@ public class Config {
 					last = e;
 				e = new ConfigLine();
 				e.includedFrom = includedFrom;
-			} else if (e.suffix != null) {
-				// Everything up until the end-of-line is in the suffix.
-				e.suffix += c;
-
 			} else if (';' == c || '#' == c) {
 				// The rest of this line is a comment; put into suffix.
-				e.suffix = String.valueOf(c);
+				in.reset();
+				e.suffix = readRestOfLine(in);
 
 			} else if (e.section == null && Character.isWhitespace(c)) {
 				// Save the leading whitespace (if any).
-				if (e.prefix == null)
-					e.prefix = ""; //$NON-NLS-1$
-				e.prefix += c;
+				in.reset();
+				e.prefix = readLeadingWhitespace(in);
 
 			} else if ('[' == c) {
 				// This is a section header.
@@ -1424,7 +1420,7 @@ public class Config {
 				}
 				if (']' != input)
 					throw new ConfigInvalidException(JGitText.get().badGroupHeader);
-				e.suffix = ""; //$NON-NLS-1$
+				e.suffix = readRestOfLine(in);
 
 			} else if (last != null) {
 				// Read a value.
@@ -1756,6 +1752,38 @@ public class Config {
 			value.append(cc);
 		}
 		return value.length() > 0 ? value.toString() : null;
+	}
+
+	private static String readRestOfLine(StringReader in) {
+		StringBuilder r = new StringBuilder();
+		for (;;) {
+			int c = in.read();
+			if (c < 0) {
+				break;
+			}
+			if ('\n' == c) {
+				in.reset();
+				break;
+			}
+			r.append((char) c);
+		}
+		return r.toString();
+	}
+
+	private static String readLeadingWhitespace(StringReader in) {
+		StringBuilder r = new StringBuilder();
+		for (;;) {
+			int c = in.read();
+			if (c < 0) {
+				break;
+			}
+			if ('\n' == c || !Character.isWhitespace((char) c)) {
+				in.reset();
+				break;
+			}
+			r.append((char) c);
+		}
+		return r.toString();
 	}
 
 	private static String toUnicodeLiteral(int c) {
