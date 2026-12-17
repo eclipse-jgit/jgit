@@ -26,8 +26,12 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
 
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectFormat;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.util.FileUtils;
+import org.eclipse.jgit.util.Hex;
 import org.eclipse.jgit.util.IO;
 import org.eclipse.jgit.util.RawParseUtils;
 import org.junit.Assert;
@@ -42,6 +46,42 @@ public abstract class JGitTestUtil {
 
 	private JGitTestUtil() {
 		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Computes a deterministic fake object name for tests.
+	 *
+	 * @param format
+	 *            the object format whose digest is used
+	 * @param seed
+	 *            text to digest
+	 * @return the hex digest of the seed; its length matches the format
+	 * @since 8.1
+	 */
+	public static String fakeName(ObjectFormat format, String seed) {
+		return Hex.toHexString(
+				format.newObjectDigest().digest(seed.getBytes(UTF_8)));
+	}
+
+	/**
+	 * Computes a deterministic fake {@link ObjectId} for tests.
+	 *
+	 * @param format
+	 *            the object format whose digest is used
+	 * @param seed
+	 *            text to digest
+	 * @return the id made from the digest of the seed
+	 * @throws IllegalArgumentException
+	 *             if {@link ObjectId} cannot hold an id of the format
+	 * @since 8.1
+	 */
+	public static ObjectId fakeId(ObjectFormat format, String seed) {
+		if (format.getNumBytes() != Constants.OBJECT_ID_LENGTH) {
+			throw new IllegalArgumentException(
+					"ObjectId cannot hold ids of format " + format); //$NON-NLS-1$
+		}
+		return ObjectId
+				.fromRaw(format.newObjectDigest().digest(seed.getBytes(UTF_8)));
 	}
 
 	/**

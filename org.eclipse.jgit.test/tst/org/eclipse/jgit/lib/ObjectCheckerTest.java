@@ -13,7 +13,6 @@ package org.eclipse.jgit.lib;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.eclipse.jgit.junit.JGitTestUtil.concat;
-import static org.eclipse.jgit.lib.Constants.OBJECT_ID_LENGTH;
 import static org.eclipse.jgit.lib.Constants.OBJ_BAD;
 import static org.eclipse.jgit.lib.Constants.OBJ_BLOB;
 import static org.eclipse.jgit.lib.Constants.OBJ_COMMIT;
@@ -37,15 +36,25 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeFalse;
+import static org.junit.Assume.assumeTrue;
 
 import java.text.MessageFormat;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.internal.JGitText;
+import org.eclipse.jgit.junit.JGitTestUtil;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
+import org.junit.runners.Parameterized.Parameters;
 
+@RunWith(Parameterized.class)
 public class ObjectCheckerTest {
 	private static final ObjectChecker SECRET_KEY_CHECKER = new ObjectChecker() {
 		@Override
@@ -84,11 +93,32 @@ public class ObjectCheckerTest {
 		}
 	};
 
+	@Parameters(name = "{0}")
+	public static Collection<ObjectFormat> formats() {
+		return List.of(ObjectFormat.values());
+	}
+
+	private final ObjectFormat format;
+
+	private final String objectName;
+
+	private final String treeName;
+
+	/**
+	 * @param format
+	 *            object format of the ids used by the tests
+	 */
+	public ObjectCheckerTest(ObjectFormat format) {
+		this.format = format;
+		objectName = JGitTestUtil.fakeName(format, "object");
+		treeName = JGitTestUtil.fakeName(format, "tree");
+	}
+
 	private ObjectChecker checker;
 
 	@Before
 	public void setUp() throws Exception {
-		checker = new ObjectChecker();
+		checker = new ObjectChecker().setObjectFormat(format);
 	}
 
 	@Test
@@ -193,11 +223,103 @@ public class ObjectCheckerTest {
 	}
 
 	@Test
+	public void testObjectFormatSetsIdLengthInCommit()
+			throws CorruptObjectException {
+		String own = objectName;
+		String foreign = JGitTestUtil.fakeName(otherFormat(), "tree");
+		String people = "author A. U. Thor <author@localhost> 1 +0000\n"
+				+ "committer A. U. Thor <author@localhost> 1 +0000\n";
+		String tag = "\ntype commit\ntag v1\ntagger A <a@b> 1 +0000\n";
+
+		checker.checkCommit(encodeASCII("tree " + own + "\n" + people));
+		checker.checkTag(encodeASCII("object " + own + tag));
+		CorruptObjectException e = assertThrows(CorruptObjectException.class,
+				() -> checker.checkCommit(
+						encodeASCII("tree " + foreign + "\n" + people)));
+		assertEquals(JGitText.get().corruptObjectInvalidTree, e.getMessage());
+		e = assertThrows(CorruptObjectException.class,
+				() -> checker.checkTag(encodeASCII("object " + foreign + tag)));
+		assertEquals(JGitText.get().corruptObjectInvalidObject, e.getMessage());
+		ObjectChecker otherChecker = new ObjectChecker()
+				.setObjectFormat(otherFormat());
+		e = assertThrows(CorruptObjectException.class, () -> otherChecker
+				.checkCommit(encodeASCII("tree " + own + "\n" + people)));
+		assertEquals(JGitText.get().corruptObjectInvalidTree, e.getMessage());
+	}
+
+	@Test
+	public void testObjectFormatSetsIdLengthInTree()
+			throws CorruptObjectException {
+		byte[] id = new byte[format.getNumBytes()];
+		id[0] = 1;
+		byte[] tree = concat(encodeASCII("100644 a"), new byte[] { '\0' }, id,
+				encodeASCII("100644 b"), new byte[] { '\0' }, id);
+		checker.checkTree(tree);
+		ObjectChecker otherChecker = new ObjectChecker()
+				.setObjectFormat(otherFormat());
+		CorruptObjectException e = assertThrows(CorruptObjectException.class,
+				() -> otherChecker.checkTree(tree));
+		assertEquals(JGitText.get().corruptObjectInvalidModeChar,
+				e.getMessage());
+
+		// An id with only its last byte set is no null id.
+		byte[] lastByteSet = new byte[format.getNumBytes()];
+		lastByteSet[lastByteSet.length - 1] = 1;
+		checker.checkTree(concat(encodeASCII("100644 a"), new byte[] { '\0' },
+				lastByteSet));
+	}
+
+	@Test
+	public void testObjectFormatDuplicateNamesInTree()
+			throws CorruptObjectException {
+		byte[] id = new byte[format.getNumBytes()];
+		// Bytes after the first look like an empty entry, so a scan with a
+		// wrong id length stops early instead of getting back in step.
+		for (int i = 1; i < id.length; i++) {
+			id[i] = (byte) (i % 2 == 0 ? ' ' : 0);
+		}
+		id[0] = 1;
+		byte[] nul = new byte[] { '\0' };
+		byte[] data = concat(encodeASCII("100644 a"), nul, id,
+				encodeASCII("100644 a.c"), nul, id, encodeASCII("100644 a.d"),
+				nul, id, encodeASCII("100644 a.e"), nul, id,
+				encodeASCII("40000 a"), nul, id, encodeASCII("100644 zoo"), nul,
+				id);
+		CorruptObjectException e = assertThrows(CorruptObjectException.class,
+				() -> checker.checkTree(data));
+		assertEquals("duplicate entry names", e.getMessage());
+		checker.setIgnore(DUPLICATE_ENTRIES, true);
+		checker.checkTree(data);
+	}
+
+	@Test
+	public void testObjectFormatSkipListUnsupported() {
+		assumeFalse(format + " supports skip lists",
+				format == ObjectFormat.SHA1);
+		checker.setSkipList(_ -> false);
+		assertThrows(UnsupportedOperationException.class,
+				() -> checker.check(OBJ_BLOB, new byte[0]));
+	}
+
+	@Test
+	public void testObjectFormatGitmodulesUnsupported() {
+		assumeFalse(format + " supports .gitmodules checks",
+				format == ObjectFormat.SHA1);
+		byte[] id = new byte[format.getNumBytes()];
+		Arrays.fill(id, (byte) 1);
+		byte[] tree = concat(encodeASCII("100644 .gitmodules"),
+				new byte[] { '\0' }, id);
+		ObjectId treeId = JGitTestUtil.fakeId(ObjectFormat.SHA1, "tree");
+		assertThrows(UnsupportedOperationException.class,
+				() -> checker.checkTree(treeId, tree));
+	}
+
+	@Test
 	public void testValidCommitNoParent() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("author A. U. Thor <author@localhost> 1 +0000\n");
@@ -213,7 +335,7 @@ public class ObjectCheckerTest {
 		StringBuilder b = new StringBuilder();
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("author <> 0 +0000\n");
@@ -227,7 +349,7 @@ public class ObjectCheckerTest {
 	@Test
 	public void testCommitCorruptAuthor() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
-		b.append("tree be9bfa841874ccc9f2ef7c48d0c76226f89b7189\n");
+		b.append("tree " + objectName + "\n");
 		b.append("author b <b@c> <b@c> 0 +0000\n");
 		b.append("committer <> 0 +0000\n");
 
@@ -243,7 +365,7 @@ public class ObjectCheckerTest {
 	@Test
 	public void testCommitCorruptCommitter() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
-		b.append("tree be9bfa841874ccc9f2ef7c48d0c76226f89b7189\n");
+		b.append("tree " + objectName + "\n");
 		b.append("author <> 0 +0000\n");
 		b.append("committer b <b@c> <b@c> 0 +0000\n");
 
@@ -261,11 +383,11 @@ public class ObjectCheckerTest {
 		StringBuilder b = new StringBuilder();
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("parent ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("author A. U. Thor <author@localhost> 1 +0000\n");
@@ -281,15 +403,15 @@ public class ObjectCheckerTest {
 		StringBuilder b = new StringBuilder();
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("parent ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("parent ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("author A. U. Thor <author@localhost> 1 +0000\n");
@@ -305,12 +427,12 @@ public class ObjectCheckerTest {
 		StringBuilder b = new StringBuilder();
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		for (int i = 0; i < 128; i++) {
 			b.append("parent ");
-			b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+			b.append(objectName);
 			b.append('\n');
 		}
 
@@ -328,7 +450,7 @@ public class ObjectCheckerTest {
 		String when = "1222757360 -0730";
 
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 
 		b.append("author A. U. Thor <author@localhost> " + when + "\n");
@@ -343,7 +465,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoTree1() {
 		StringBuilder b = new StringBuilder();
 		b.append("parent ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no tree header", OBJ_COMMIT, b);
 	}
@@ -352,7 +474,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoTree2() {
 		StringBuilder b = new StringBuilder();
 		b.append("trie ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no tree header", OBJ_COMMIT, b);
 	}
@@ -361,7 +483,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoTree3() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no tree header", OBJ_COMMIT, b);
 	}
@@ -370,7 +492,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoTree4() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree\t");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no tree header", OBJ_COMMIT, b);
 	}
@@ -379,7 +501,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidTree1() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("zzzzfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append("zzzz" + objectName.substring(4));
 		b.append('\n');
 		assertCorrupt("invalid tree", OBJ_COMMIT, b);
 	}
@@ -388,7 +510,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidTree2() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append("z\n");
 		assertCorrupt("invalid tree", OBJ_COMMIT, b);
 	}
@@ -408,7 +530,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidTree4() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree  ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("invalid tree", OBJ_COMMIT, b);
 	}
@@ -417,7 +539,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidParent1() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("parent ");
 		b.append("\n");
@@ -428,10 +550,10 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidParent2() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("parent ");
-		b.append("zzzzfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append("zzzz" + objectName.substring(4));
 		b.append("\n");
 		assertCorrupt("invalid parent", OBJ_COMMIT, b);
 	}
@@ -440,10 +562,10 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidParent3() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("parent  ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append("\n");
 		assertCorrupt("invalid parent", OBJ_COMMIT, b);
 	}
@@ -452,10 +574,10 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidParent4() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("parent  ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append("z\n");
 		assertCorrupt("invalid parent", OBJ_COMMIT, b);
 	}
@@ -464,10 +586,10 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitInvalidParent5() {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("parent\t");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append("\n");
 
 		byte[] data = encodeASCII(b.toString());
@@ -480,7 +602,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoAuthor() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("committer A. U. Thor <author@localhost> 1 +0000\n");
 
@@ -493,7 +615,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoCommitter1() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author A. U. Thor <author@localhost> 1 +0000\n");
 
@@ -506,7 +628,7 @@ public class ObjectCheckerTest {
 	public void testInvalidCommitNoCommitter2() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author A. U. Thor <author@localhost> 1 +0000\n");
 		b.append("\n");
@@ -521,7 +643,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author A. U. Thor <foo 1 +0000\n");
 
@@ -535,7 +657,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author A. U. Thor foo> 1 +0000\n");
 
@@ -549,7 +671,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author 1 +0000\n");
 
@@ -563,7 +685,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author a <b> +0000\n");
 
@@ -577,7 +699,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author a <b>\n");
 
@@ -591,7 +713,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author a <b> z");
 
@@ -605,7 +727,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author a <b> 1 z");
 
@@ -619,7 +741,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("tree ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("author a <b> 1 +0000\n");
 		b.append("committer a <");
@@ -633,7 +755,7 @@ public class ObjectCheckerTest {
 	public void testValidTag() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tag test-tag\n");
@@ -653,7 +775,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoObject2() {
 		StringBuilder b = new StringBuilder();
 		b.append("object\t");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no object header", OBJ_TAG, b);
 	}
@@ -662,7 +784,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoObject3() {
 		StringBuilder b = new StringBuilder();
 		b.append("obejct ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no object header", OBJ_TAG, b);
 	}
@@ -671,7 +793,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoObject4() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("zz9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append("zz" + objectName.substring(2));
 		b.append('\n');
 		assertCorrupt("invalid object", OBJ_TAG, b);
 	}
@@ -680,7 +802,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoObject5() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append(" \n");
 		assertCorrupt("invalid object", OBJ_TAG, b);
 	}
@@ -697,7 +819,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoType1() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		assertCorrupt("no type header", OBJ_TAG, b);
 	}
@@ -706,7 +828,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoType2() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type\tcommit\n");
 		assertCorrupt("no type header", OBJ_TAG, b);
@@ -716,7 +838,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoType3() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("tpye commit\n");
 		assertCorrupt("no type header", OBJ_TAG, b);
@@ -726,7 +848,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoType4() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit");
 		assertCorrupt("no tag header", OBJ_TAG, b);
@@ -736,7 +858,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoTagHeader1() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		assertCorrupt("no tag header", OBJ_TAG, b);
@@ -746,7 +868,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoTagHeader2() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tag\tfoo\n");
@@ -757,7 +879,7 @@ public class ObjectCheckerTest {
 	public void testInvalidTagNoTagHeader3() {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tga foo\n");
@@ -768,7 +890,7 @@ public class ObjectCheckerTest {
 	public void testValidTagHasNoTaggerHeader() throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tag foo\n");
@@ -780,7 +902,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tag foo\n");
@@ -800,7 +922,7 @@ public class ObjectCheckerTest {
 			throws CorruptObjectException {
 		StringBuilder b = new StringBuilder();
 		b.append("object ");
-		b.append("be9bfa841874ccc9f2ef7c48d0c76226f89b7189");
+		b.append(objectName);
 		b.append('\n');
 		b.append("type commit\n");
 		b.append("tag foo\n");
@@ -861,8 +983,8 @@ public class ObjectCheckerTest {
 
 	@Test
 	public void testValidTreeWithGitmodules() throws CorruptObjectException {
-		ObjectId treeId = ObjectId
-				.fromString("0123012301230123012301230123012301230123");
+		assumeGitmodulesSupported();
+		ObjectId treeId = ObjectId.fromString(treeName);
 		StringBuilder b = new StringBuilder();
 		ObjectId blobId = entry(b, "100644 .gitmodules");
 
@@ -882,6 +1004,7 @@ public class ObjectCheckerTest {
 	 */
 	@Test
 	public void testNTFSGitmodules() throws CorruptObjectException {
+		assumeGitmodulesSupported();
 		for (String gitmodules : new String[] {
 			".GITMODULES",
 			".gitmodules",
@@ -897,10 +1020,10 @@ public class ObjectCheckerTest {
 			"~1000000",
 			"~9999999"
 		}) {
-			checker = new ObjectChecker(); // Reset the ObjectChecker state.
+			// Reset the ObjectChecker state.
+			checker = new ObjectChecker().setObjectFormat(format);
 			checker.setSafeForWindows(true);
-			ObjectId treeId = ObjectId
-					.fromString("0123012301230123012301230123012301230123");
+			ObjectId treeId = ObjectId.fromString(treeName);
 			StringBuilder b = new StringBuilder();
 			ObjectId blobId = entry(b, "100644 " + gitmodules);
 
@@ -914,14 +1037,15 @@ public class ObjectCheckerTest {
 
 	@Test
 	public void testNotGitmodules() throws CorruptObjectException {
+		assumeGitmodulesSupported();
 		for (String notGitmodules : new String[] {
 			".gitmodu",
 			".gitmodules oh never mind",
 		}) {
-			checker = new ObjectChecker(); // Reset the ObjectChecker state.
+			// Reset the ObjectChecker state.
+			checker = new ObjectChecker().setObjectFormat(format);
 			checker.setSafeForWindows(true);
-			ObjectId treeId = ObjectId
-					.fromString("0123012301230123012301230123012301230123");
+			ObjectId treeId = ObjectId.fromString(treeName);
 			StringBuilder b = new StringBuilder();
 			entry(b, "100644 " + notGitmodules);
 
@@ -939,8 +1063,8 @@ public class ObjectCheckerTest {
 	@Test
 	public void testValidTreeWithGitmodulesUppercase()
 			throws CorruptObjectException {
-		ObjectId treeId = ObjectId
-				.fromString("0123012301230123012301230123012301230123");
+		assumeGitmodulesSupported();
+		ObjectId treeId = ObjectId.fromString(treeName);
 		StringBuilder b = new StringBuilder();
 		ObjectId blobId = entry(b, "100644 .GITMODULES");
 
@@ -954,8 +1078,8 @@ public class ObjectCheckerTest {
 
 	@Test
 	public void testTreeWithInvalidGitmodules() throws CorruptObjectException {
-		ObjectId treeId = ObjectId
-				.fromString("0123012301230123012301230123012301230123");
+		assumeGitmodulesSupported();
+		ObjectId treeId = ObjectId.fromString(treeName);
 		StringBuilder b = new StringBuilder();
 		entry(b, "100644 .gitmodulez");
 
@@ -969,7 +1093,7 @@ public class ObjectCheckerTest {
 	public void testNullSha1InTreeEntry() throws CorruptObjectException {
 		byte[] data = concat(
 				encodeASCII("100644 A"), new byte[] { '\0' },
-				new byte[OBJECT_ID_LENGTH]);
+				new byte[format.getNumBytes()]);
 		assertCorrupt("entry points to null SHA-1", OBJ_TREE, data);
 		assertSkipListAccepts(OBJ_TREE, data);
 		checker.setIgnore(NULL_SHA1, true);
@@ -1751,17 +1875,29 @@ public class ObjectCheckerTest {
 	/*
 	 * Returns the id generated for the entry
 	 */
-	private static ObjectId entry(StringBuilder b, String modeName) {
-		byte[] id = new byte[OBJECT_ID_LENGTH];
+	private ObjectId entry(StringBuilder b, String modeName) {
+		byte[] id = new byte[format.getNumBytes()];
 
 		b.append(modeName);
 		b.append('\0');
-		for (int i = 0; i < OBJECT_ID_LENGTH; i++) {
+		for (int i = 0; i < format.getNumBytes(); i++) {
 			b.append((char) i);
 			id[i] = (byte) i;
 		}
 
-		return ObjectId.fromRaw(id);
+		// SHA-256: ObjectId holds only 20 bytes, so there is no id to return.
+		return format == ObjectFormat.SHA1 ? ObjectId.fromRaw(id) : null;
+	}
+
+	private ObjectFormat otherFormat() {
+		return format == ObjectFormat.SHA1 ? ObjectFormat.SHA256
+				: ObjectFormat.SHA1;
+	}
+
+	private void assumeGitmodulesSupported() {
+		// SHA-256: .gitmodules ids need a 32-byte ObjectId.
+		assumeTrue(format + " not supported yet by .gitmodules checks",
+				format == ObjectFormat.SHA1);
 	}
 
 	private void assertCorrupt(String msg, int type, StringBuilder b) {
@@ -1808,6 +1944,8 @@ public class ObjectCheckerTest {
 		};
 	}
 
+	// SHA-256: the skip-list helpers use SHA-1 ids until ObjectId can hold 32
+	// bytes; the skip list treats ids as opaque.
 	@SuppressWarnings("resource")
 	private static ObjectId idFor(int type, byte[] raw) {
 		return new ObjectInserter.Formatter().idFor(type, raw);

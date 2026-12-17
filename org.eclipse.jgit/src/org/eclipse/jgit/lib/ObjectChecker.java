@@ -12,8 +12,6 @@
 package org.eclipse.jgit.lib;
 
 import static org.eclipse.jgit.lib.Constants.DOT_GIT_MODULES;
-import static org.eclipse.jgit.lib.Constants.OBJECT_ID_LENGTH;
-import static org.eclipse.jgit.lib.Constants.OBJECT_ID_STRING_LENGTH;
 import static org.eclipse.jgit.lib.Constants.OBJ_BAD;
 import static org.eclipse.jgit.lib.Constants.OBJ_BLOB;
 import static org.eclipse.jgit.lib.Constants.OBJ_COMMIT;
@@ -57,6 +55,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import org.eclipse.jgit.annotations.NonNull;
@@ -228,8 +227,9 @@ public class ObjectChecker {
 		}
 	}
 
-	private final MutableObjectId tempId = new MutableObjectId();
 	private final MutableInteger bufPtr = new MutableInteger();
+
+	private ObjectFormat format = ObjectFormat.SHA1;
 
 	private EnumSet<ErrorType> errors = EnumSet.allOf(ErrorType.class);
 	private ObjectIdSet skipList;
@@ -353,6 +353,23 @@ public class ObjectChecker {
 	}
 
 	/**
+	 * Set the object format of the ids in the checked objects.
+	 * <p>
+	 * For other formats than SHA-1, checking an object with a skip list but
+	 * without its id, or a tree with a .gitmodules entry and its id, throws
+	 * {@link UnsupportedOperationException}.
+	 *
+	 * @param objectFormat
+	 *            the object format; default is {@link ObjectFormat#SHA1}
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public ObjectChecker setObjectFormat(@NonNull ObjectFormat objectFormat) {
+		format = Objects.requireNonNull(objectFormat);
+		return this;
+	}
+
+	/**
 	 * Check an object for parsing errors.
 	 *
 	 * @param objType
@@ -416,14 +433,17 @@ public class ObjectChecker {
 
 	private boolean checkId(byte[] raw) {
 		int p = bufPtr.value;
+		int end = p + format.getStringLength();
 		try {
-			tempId.fromString(raw, p);
-		} catch (IllegalArgumentException e) {
+			for (int i = p; i < end; i++) {
+				RawParseUtils.parseHexInt4(raw[i]);
+			}
+		} catch (ArrayIndexOutOfBoundsException e) {
 			bufPtr.value = nextLF(raw, p);
 			return false;
 		}
 
-		p += OBJECT_ID_STRING_LENGTH;
+		p = end;
 		if (raw[p] == '\n') {
 			bufPtr.value = p + 1;
 			return true;
@@ -589,10 +609,19 @@ public class ObjectChecker {
 		}
 	}
 
+	private static boolean isZero(byte[] raw, int ptr, int len) {
+		for (int i = ptr; i < ptr + len; i++) {
+			if (raw[i] != 0) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private static boolean duplicateName(final byte[] raw,
-			final int thisNamePos, final int thisNameEnd) {
+			final int thisNamePos, final int thisNameEnd, final int idLength) {
 		final int sz = raw.length;
-		int nextPtr = thisNameEnd + 1 + Constants.OBJECT_ID_LENGTH;
+		int nextPtr = thisNameEnd + 1 + idLength;
 		for (;;) {
 			int nextMode = 0;
 			for (;;) {
@@ -624,7 +653,7 @@ public class ObjectChecker {
 			else if (cmp == 0)
 				return true;
 
-			nextPtr += Constants.OBJECT_ID_LENGTH;
+			nextPtr += idLength;
 		}
 	}
 
@@ -654,6 +683,7 @@ public class ObjectChecker {
 	public void checkTree(@Nullable AnyObjectId id, byte[] raw)
 			throws CorruptObjectException {
 		final int sz = raw.length;
+		final int idLength = format.getNumBytes();
 		int ptr = 0;
 		int lastNameB = 0, lastNameE = 0, lastMode = 0;
 		Set<String> normalized = windows || macosx
@@ -700,7 +730,7 @@ public class ObjectChecker {
 					report(DUPLICATE_ENTRIES, id,
 							JGitText.get().corruptObjectDuplicateEntryNames);
 				}
-			} else if (duplicateName(raw, thisNameB, ptr)) {
+			} else if (duplicateName(raw, thisNameB, ptr, idLength)) {
 				report(DUPLICATE_ENTRIES, id,
 						JGitText.get().corruptObjectDuplicateEntryNames);
 			}
@@ -719,18 +749,23 @@ public class ObjectChecker {
 			lastNameE = ptr;
 			lastMode = thisMode;
 
-			ptr += 1 + OBJECT_ID_LENGTH;
+			ptr += 1 + idLength;
 			if (ptr > sz) {
 				throw new CorruptObjectException(
 						JGitText.get().corruptObjectTruncatedInObjectId);
 			}
 
-			if (ObjectId.zeroId().compareTo(raw, ptr - OBJECT_ID_LENGTH) == 0) {
+			if (isZero(raw, ptr - idLength, idLength)) {
 				report(NULL_SHA1, id, JGitText.get().corruptObjectZeroId);
 			}
 
 			if (id != null && isGitmodules(raw, lastNameB, lastNameE, id)) {
-				ObjectId blob = ObjectId.fromRaw(raw, ptr - OBJECT_ID_LENGTH);
+				if (format != ObjectFormat.SHA1) {
+					// .gitmodules tracking supports only SHA-1.
+					throw new UnsupportedOperationException(
+							"Not implemented yet"); //$NON-NLS-1$
+				}
+				ObjectId blob = ObjectId.fromRaw(raw, ptr - idLength);
 				gitsubmodules.add(new GitmoduleEntry(id, blob));
 			}
 		}
@@ -764,6 +799,10 @@ public class ObjectChecker {
 	@Nullable
 	private ObjectId idFor(int objType, byte[] raw) {
 		if (skipList != null) {
+			if (format != ObjectFormat.SHA1) {
+				// Skip lists support only SHA-1.
+				throw new UnsupportedOperationException("Not implemented yet"); //$NON-NLS-1$
+			}
 			try (ObjectInserter.Formatter fmt = new ObjectInserter.Formatter()) {
 				return fmt.idFor(objType, raw);
 			}
