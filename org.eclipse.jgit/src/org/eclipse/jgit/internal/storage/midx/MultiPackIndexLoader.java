@@ -23,6 +23,7 @@ import static org.eclipse.jgit.internal.storage.midx.MultiPackIndexConstants.MID
 import static org.eclipse.jgit.lib.Constants.OBJECT_ID_LENGTH;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -157,51 +158,110 @@ public class MultiPackIndexLoader {
 
 		MultiPackIndexBuilder builder = MultiPackIndexBuilder.builder();
 		builder.setPackCount(packCount);
+		byte[] pendingOidLookup = null;
 		for (int i = 0; i < chunkCount; i++) {
 			long chunkOffset = chunks.get(i).offset;
 			int chunkId = chunks.get(i).id;
 			long len = chunks.get(i + 1).offset - chunkOffset;
 
-			if (len > Integer.MAX_VALUE - 8) { // http://stackoverflow.com/a/8381338
-				throw new MultiPackIndexFormatException(
-						MessageFormat.format(JGitText.get().midxChunkTooBig,
-								chunkId, len));
-			}
-
-			byte[] buffer = new byte[(int) len];
-			IO.readFully(fd, buffer, 0, buffer.length);
-
 			switch (chunkId) {
 			case MIDX_CHUNKID_OIDFANOUT:
-				builder.addOidFanout(buffer);
+				builder.addOidFanout(readChunk(fd, chunkId, len));
+				if (pendingOidLookup != null) {
+					builder.addOidLookUp(readOidLookupBuckets(
+							new ByteArrayInputStream(pendingOidLookup),
+							builder.getOidBucketFanout(),
+							builder.getHashLength(), MIDX_CHUNKID_OIDLOOKUP,
+							pendingOidLookup.length));
+					pendingOidLookup = null;
+				}
 				break;
 			case MIDX_CHUNKID_OIDLOOKUP:
-				builder.addOidLookUp(buffer);
+				if (builder.hasOidFanout()) {
+					builder.addOidLookUp(readOidLookupBuckets(fd,
+							builder.getOidBucketFanout(),
+							builder.getHashLength(), chunkId, len));
+				} else {
+					// OIDF has not been seen yet (the spec allows chunks in any
+					// order, though CGit and JGit write OIDF before OIDL). Keep
+					// the flat chunk temporarily until OIDF arrives.
+					if (pendingOidLookup != null) {
+						throw new MultiPackIndexFormatException(
+								MessageFormat.format(
+										JGitText.get().midxChunkRepeated,
+										Integer.toHexString(chunkId)));
+					}
+					pendingOidLookup = readChunk(fd, chunkId, len);
+				}
 				break;
 			case MIDX_CHUNKID_PACKNAMES:
-				builder.addPackNames(buffer);
+				builder.addPackNames(readChunk(fd, chunkId, len));
 				break;
 			case MIDX_CHUNKID_BITMAPPEDPACKS:
-				builder.addBitmappedPacks(buffer);
+				builder.addBitmappedPacks(readChunk(fd, chunkId, len));
 				break;
 			case MIDX_CHUNKID_OBJECTOFFSETS:
-				builder.addObjectOffsets(buffer);
+				builder.addObjectOffsets(readChunk(fd, chunkId, len));
 				break;
 			case MIDX_CHUNKID_LARGEOFFSETS:
-				builder.addObjectLargeOffsets(buffer);
+				builder.addObjectLargeOffsets(readChunk(fd, chunkId, len));
 				break;
 			case MIDX_CHUNKID_REVINDEX:
-				builder.addReverseIndex(buffer);
+				builder.addReverseIndex(readChunk(fd, chunkId, len));
 				break;
 			default:
 				LOG.warn(MessageFormat.format(JGitText.get().midxChunkUnknown,
 						Integer.toHexString(chunkId)));
+				IO.skipFully(fd, len);
 			}
 		}
 		byte[] checksum = new byte[20];
 		IO.readFully(fd, checksum, 0, 20);
 		builder.addChecksum(checksum);
 		return builder.build();
+	}
+
+	private static byte[] readChunk(InputStream fd, int chunkId, long len)
+			throws IOException {
+		if (len > Integer.MAX_VALUE - 8) { // http://stackoverflow.com/a/8381338
+			throw new MultiPackIndexFormatException(
+					MessageFormat.format(JGitText.get().midxChunkTooBig,
+							Integer.valueOf(chunkId), Long.valueOf(len)));
+		}
+		byte[] buffer = new byte[(int) len];
+		IO.readFully(fd, buffer, 0, buffer.length);
+		return buffer;
+	}
+
+	private static byte[][] readOidLookupBuckets(InputStream fd,
+			int[] fanoutTable, int hashLen, int chunkId, long len)
+			throws IOException {
+		long expectedLen = (long) fanoutTable[255] * hashLen;
+		if (expectedLen != len) {
+			throw new MultiPackIndexFormatException(MessageFormat.format(
+					JGitText.get().expectedGot, Long.valueOf(expectedLen),
+					Long.valueOf(len)));
+		}
+		byte[][] buckets = new byte[256][];
+		int prev = 0;
+		for (int b = 0; b < 256; b++) {
+			int count = fanoutTable[b] - prev;
+			long bucketLen = (long) count * hashLen;
+			if (bucketLen > Integer.MAX_VALUE - 8) {
+				throw new MultiPackIndexFormatException(MessageFormat.format(
+						JGitText.get().midxChunkTooBig,
+						Integer.valueOf(chunkId), Long.valueOf(bucketLen)));
+			}
+			if (bucketLen == 0) {
+				buckets[b] = MultiPackIndexV1.EMPTY_BUCKET;
+			} else {
+				byte[] bucket = new byte[(int) bucketLen];
+				IO.readFully(fd, bucket, 0, bucket.length);
+				buckets[b] = bucket;
+			}
+			prev = fanoutTable[b];
+		}
+		return buckets;
 	}
 
 	private record ChunkSegment(int id, long offset) {}
@@ -216,9 +276,9 @@ public class MultiPackIndexLoader {
 
 		private int packCount;
 
-		private byte[] oidFanout;
+		private int[] oidBucketFanout;
 
-		private byte[] oidLookup;
+		private byte[][] oidBuckets;
 
 		private String[] packNames;
 
@@ -254,15 +314,27 @@ public class MultiPackIndexLoader {
 
 		MultiPackIndexBuilder addOidFanout(byte[] buffer)
 				throws MultiPackIndexFormatException {
-			assertChunkNotSeenYet(oidFanout, MIDX_CHUNKID_OIDFANOUT);
-			oidFanout = buffer;
+			assertChunkNotSeenYet(oidBucketFanout, MIDX_CHUNKID_OIDFANOUT);
+			oidBucketFanout = MultiPackIndexV1.parseFanoutTable(buffer);
 			return this;
 		}
 
-		MultiPackIndexBuilder addOidLookUp(byte[] buffer)
+		boolean hasOidFanout() {
+			return oidBucketFanout != null;
+		}
+
+		int getHashLength() {
+			return hashLength;
+		}
+
+		int[] getOidBucketFanout() {
+			return oidBucketFanout;
+		}
+
+		MultiPackIndexBuilder addOidLookUp(byte[][] buckets)
 				throws MultiPackIndexFormatException {
-			assertChunkNotSeenYet(oidLookup, MIDX_CHUNKID_OIDLOOKUP);
-			oidLookup = buffer;
+			assertChunkNotSeenYet(oidBuckets, MIDX_CHUNKID_OIDLOOKUP);
+			oidBuckets = buckets;
 			return this;
 		}
 
@@ -304,13 +376,13 @@ public class MultiPackIndexLoader {
 		}
 
 		MultiPackIndex build() throws MultiPackIndexFormatException {
-			assertChunkNotNull(oidFanout, MIDX_CHUNKID_OIDFANOUT);
-			assertChunkNotNull(oidLookup, MIDX_CHUNKID_OIDLOOKUP);
+			assertChunkNotNull(oidBucketFanout, MIDX_CHUNKID_OIDFANOUT);
+			assertChunkNotNull(oidBuckets, MIDX_CHUNKID_OIDLOOKUP);
 			assertChunkNotNull(packNames, MIDX_CHUNKID_PACKNAMES);
 			assertChunkNotNull(objectOffsets, MIDX_CHUNKID_OBJECTOFFSETS);
 
 			assertPackCounts(packCount, packNames.length);
-			return new MultiPackIndexV1(hashLength, oidFanout, oidLookup,
+			return new MultiPackIndexV1(hashLength, oidBucketFanout, oidBuckets,
 					packNames, bitmappedPackfiles, objectOffsets,
 					largeObjectOffsets, bitmapPackOrder, checksum);
 		}
