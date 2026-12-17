@@ -21,8 +21,13 @@ import static org.eclipse.jgit.internal.storage.dfs.DfsObjDatabase.PackSource.UN
 import static org.eclipse.jgit.internal.storage.pack.PackExt.INDEX;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.PACK;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jgit.internal.storage.dfs.DfsObjDatabase.PackSource;
@@ -225,6 +230,54 @@ public final class DfsPackDescriptionTest {
 		b.setMaxUpdateIndex(2);
 
 		assertComparesLessThan(DfsPackDescription.reuseComparator(), b, a);
+	}
+
+	@Test
+	public void closurePackNamesUnknownByDefault() throws Exception {
+		assertNull(create(GC).getClosurePackNames());
+	}
+
+	@Test
+	public void closurePackNamesEmptyIsNotUnknown() throws Exception {
+		DfsPackDescription desc = create(GC);
+
+		desc.setClosurePackNames(List.of());
+
+		assertEquals(List.of(), desc.getClosurePackNames());
+	}
+
+	@Test
+	public void closurePackNamesNullResetsToUnknown() throws Exception {
+		DfsPackDescription desc = create(GC_REST);
+		desc.setClosurePackNames(List.of("pack_gc"));
+
+		desc.setClosurePackNames(null);
+
+		assertNull(desc.getClosurePackNames());
+	}
+
+	@Test
+	public void closurePackNamesCopiesInputAndOutput() throws Exception {
+		DfsPackDescription desc = create(GC_REST_PART);
+		List<String> input = new ArrayList<>(List.of("pack_gc", "pack_rest"));
+
+		desc.setClosurePackNames(input);
+		input.add("pack_added_after_set");
+		desc.getClosurePackNames().add("pack_added_to_returned_list");
+
+		assertEquals(List.of("pack_gc", "pack_rest"),
+				desc.getClosurePackNames());
+	}
+
+	@Test
+	public void closurePackNamesRejectsNullName() throws Exception {
+		DfsPackDescription desc = create(GC_REST);
+		desc.setClosurePackNames(List.of("pack_gc"));
+
+		assertThrows(NullPointerException.class, () -> desc
+				.setClosurePackNames(Arrays.asList("pack_gc", null)));
+
+		assertEquals(List.of("pack_gc"), desc.getClosurePackNames());
 	}
 
 	private DfsPackDescription create(PackSource source) {

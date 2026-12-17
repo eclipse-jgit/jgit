@@ -15,6 +15,7 @@ import static org.eclipse.jgit.internal.storage.pack.PackExt.REFTABLE;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -159,6 +160,10 @@ public class DfsPackDescription {
 	private List<? extends DfsPackDescription> coveredPacks = Collections.EMPTY_LIST;
 
 	private DfsPackDescription multiPackIndexBase;
+
+	// Names of the other packs needed to close this pack under reachability.
+	// Null when unknown.
+	private List<String> closurePackNames;
 
 	/**
 	 * Initialize a description by pack name and repository.
@@ -617,6 +622,43 @@ public class DfsPackDescription {
 	 */
 	public void setMultiPackIndexBase(DfsPackDescription desc) {
 		this.multiPackIndexBase = desc;
+	}
+
+	/**
+	 * Get the names of the other packs this pack needs to be closed under
+	 * reachability.
+	 * <p>
+	 * An object directly referenced from an object in this pack is either in
+	 * this pack or in one of the returned packs. Following the closure pack
+	 * names of those packs in turn gives every reachable object.
+	 * <p>
+	 * A name that matches no pack in the repository (for example, after that
+	 * pack was removed or renamed) means that the closure cannot be verified
+	 * and callers must treat this pack as not closed.
+	 *
+	 * @return pack names as returned by {@link #getPackName()}. Empty list if
+	 *         this pack is self-contained. Null if the closure is unknown.
+	 */
+	@Nullable
+	public List<String> getClosurePackNames() {
+		return closurePackNames == null ? null
+				: new ArrayList<>(closurePackNames);
+	}
+
+	/**
+	 * Set the names of the other packs this pack needs to be closed under
+	 * reachability.
+	 *
+	 * @param names
+	 *            pack names as returned by {@link #getPackName()}. Must not
+	 *            contain null. Empty collection if this pack is
+	 *            self-contained. Null if the closure is unknown.
+	 * @return {@code this}
+	 */
+	public DfsPackDescription setClosurePackNames(
+			@Nullable Collection<String> names) {
+		closurePackNames = names == null ? null : List.copyOf(names);
+		return this;
 	}
 
 	@Override
