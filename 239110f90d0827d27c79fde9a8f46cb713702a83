@@ -1,0 +1,90 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e4ba0e04_a4796a9d",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 3
+      },
+      "lineNbr": 32,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-17T11:13:54Z",
+      "side": 1,
+      "message": "Would `reftable.cacheMergedRefs` describe this more clearly? It caches the final resolved list across the stack.\n\nI’ve uploaded [decoded record caching per immutable table](https://review.gerrithub.io/c/eclipse-jgit/jgit/+/1266765).\n\nThe two caches could complement each other: unchanged tables retain their decoded records when the merged list is invalidated.",
+      "range": {
+        "startLine": 32,
+        "startChar": 0,
+        "endLine": 32,
+        "endChar": 26
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "acb5b9cb_421cb2a9",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 3
+      },
+      "lineNbr": 45,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-17T11:13:54Z",
+      "side": 1,
+      "message": "Could you say \"the first full read after invalidation rebuilds the list, and subsequent readers reuse it\"?\n\nSeveral writes can occur before the next read, while refresh or compaction can also invalidate the cache.",
+      "range": {
+        "startLine": 42,
+        "startChar": 28,
+        "endLine": 45,
+        "endChar": 0
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ed0a694f_713faf56",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 3
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-17T11:13:54Z",
+      "side": 1,
+      "message": "I tested PS3 locally with additional coverage for:\n\n- Eight concurrent cold readers sharing the same snapshot.\n- Warm reads completing while another thread holds the database lock.\n- Invalidation after compaction, preserving the refs.\n- Symbolic target updates producing a fresh snapshot while the old snapshot retains its previous value.\n\nAll 50 tests in FileReftableTest and FileReftableStackTest passed.\n\nCould you include these regression cases? I have a local follow-up patch with the tests.",
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "ee0df5d9_1a8d84e0",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ConfigConstants.java",
+        "patchSetId": 3
+      },
+      "lineNbr": 1156,
+      "author": {
+        "id": 1000177
+      },
+      "writtenOn": "2026-12-17T11:13:54Z",
+      "side": 1,
+      "message": "8.1?\n\n```suggestion\n\t * @since 8.1\n```",
+      "range": {
+        "startLine": 1156,
+        "startChar": 0,
+        "endLine": 1156,
+        "endChar": 14
+      },
+      "revId": "239110f90d0827d27c79fde9a8f46cb713702a83",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
