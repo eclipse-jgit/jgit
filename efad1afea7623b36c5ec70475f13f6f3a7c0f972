@@ -55,6 +55,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "db0e800d_1ffdbe77",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 8
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:28:15Z",
+      "side": 1,
+      "message": "Oh, I forgot: new API methods should also include the `@since x.y` annotation, in this case `@since 8.1`.",
+      "parentUuid": "4bd0731f_fb8e7288",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "3c041577_9c8a0755",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 8
