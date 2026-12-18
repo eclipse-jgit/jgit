@@ -849,6 +849,8 @@ public class ResolveMerger extends ThreeWayMerger {
 	 */
 	protected boolean inCore;
 
+	private boolean checkOnly;
+
 	/**
 	 * Directory cache
 	 * @since 3.0
@@ -1386,6 +1388,13 @@ public class ResolveMerger extends ThreeWayMerger {
 					} else if (ignoreConflicts) {
 						result.setContainsConflicts(false);
 					}
+					if (isCheckOnly(ignoreConflicts)) {
+						// Nothing reads the merged content.
+						if (result.containsConflicts()) {
+							mergeResults.put(currentPath, result);
+						}
+						return true;
+					}
 					updateIndex(base, ours, theirs, result, attributes.ours());
 					workTreeUpdater.markAsModified(currentPath);
 					// Entry is null - only add the metadata
@@ -1920,6 +1929,36 @@ public class ResolveMerger extends ThreeWayMerger {
 	}
 
 	/**
+	 * Sets whether an in-core merge only checks whether the trees can be
+	 * merged.
+	 * <p>
+	 * A path can only conflict if both sides changed it, in different ways. A
+	 * check-only merge skips the paths that one side did not change and those
+	 * that both sides changed the same way, together with everything below
+	 * them, stops at the first conflict and does not write merged files or
+	 * the merged tree. This makes its cost depend on the paths changed on
+	 * both sides instead of the size of the trees.
+	 * <p>
+	 * {@link #merge(org.eclipse.jgit.lib.AnyObjectId...)} returns false
+	 * exactly if the full merge reports a conflict. Where the full merge
+	 * throws, a check-only merge may return either: it stops earlier and does
+	 * not read the skipped paths, so it does not see objects missing below
+	 * them. {@link #getResultTreeId()} is {@code null}, and
+	 * {@link #getUnmergedPaths()}, {@link #getMergeResults()} and
+	 * {@link #getFailingPaths()} report at most the first problem. Subclasses
+	 * that override {@link #processEntry} are not called for skipped paths.
+	 * <p>
+	 * This has no effect if the merge is not in-core.
+	 *
+	 * @param checkOnly
+	 *            whether to only check whether the trees can be merged
+	 * @since 8.1
+	 */
+	public void setCheckOnly(boolean checkOnly) {
+		this.checkOnly = checkOnly;
+	}
+
+	/**
 	 * Sets the WorkingTreeIterator to be used by this merger. If no
 	 * WorkingTreeIterator is set this merger will ignore the working tree and
 	 * fail if a content merge is necessary.
@@ -2002,6 +2041,8 @@ public class ResolveMerger extends ThreeWayMerger {
 			if (workingTreeIterator != null) {
 				tw.addTree(workingTreeIterator);
 				workingTreeIterator.setDirCacheIterator(tw, dciPos);
+			} else if (isCheckOnly(ignoreConflicts)) {
+				tw.setFilter(PathsThatCanConflict.INSTANCE);
 			} else {
 				tw.setFilter(TreeFilter.ANY_DIFF);
 			}
@@ -2020,6 +2061,10 @@ public class ResolveMerger extends ThreeWayMerger {
 				throw e;
 			}
 			if (getUnmergedPaths().isEmpty() && !failed()) {
+				if (isCheckOnly(ignoreConflicts)) {
+					resultTree = null;
+					return true;
+				}
 				WorkTreeUpdater.Result result = workTreeUpdater.writeIndexChanges();
 				resultTree = result.getTreeId();
 				modifiedFiles = result.getModifiedFiles();
@@ -2061,6 +2106,7 @@ public class ResolveMerger extends ThreeWayMerger {
 				? new CurrentTreeWalkEntryMergeAttributes(treeWalk)
 				: MergeAttributes.NO_ATTRIBUTES;
 
+		boolean checkOnlyWalk = isCheckOnly(ignoreConflicts);
 		while (treeWalk.next()) {
 			if (!processEntry(
 					treeWalk.getTree(T_BASE, CanonicalTreeParser.class),
@@ -2073,11 +2119,66 @@ public class ResolveMerger extends ThreeWayMerger {
 				workTreeUpdater.revertModifiedFiles();
 				return false;
 			}
+			if (checkOnlyWalk && (!unmergedPaths.isEmpty() || failed())) {
+				return true;
+			}
 			if (treeWalk.isSubtree() && enterSubtree) {
 				treeWalk.enterSubtree();
 			}
 		}
 		return true;
+	}
+
+	private boolean isCheckOnly(boolean ignoreConflicts) {
+		// RecursiveMerger needs the merged trees of the merge bases, which it
+		// merges with ignoreConflicts.
+		return checkOnly && inCore && !ignoreConflicts;
+	}
+
+	/**
+	 * Excludes the paths that one side did not change, or that both sides
+	 * changed the same way, together with their subtrees. processEntry takes
+	 * one side of such a path without merging, so nothing at or below it can
+	 * conflict.
+	 * <p>
+	 * Paths added on one side are kept: around a directory/file conflict,
+	 * {@link NameConflictTreeWalk} may return the entries of the same name on
+	 * both sides in different steps, each like an addition on one side, and
+	 * the merge has to see both.
+	 */
+	private static final class PathsThatCanConflict extends TreeFilter {
+		static final TreeFilter INSTANCE = new PathsThatCanConflict();
+
+		@Override
+		public boolean include(TreeWalk walker) {
+			if (walker.getRawMode(T_BASE) != 0
+					&& (sameEntry(walker, T_BASE, T_OURS)
+							|| sameEntry(walker, T_BASE, T_THEIRS))) {
+				return false;
+			}
+			return walker.getRawMode(T_OURS) == 0
+					|| !sameEntry(walker, T_OURS, T_THEIRS);
+		}
+
+		private static boolean sameEntry(TreeWalk walker, int a, int b) {
+			return walker.getRawMode(a) == walker.getRawMode(b)
+					&& walker.idEqual(a, b);
+		}
+
+		@Override
+		public boolean shouldBeRecursive() {
+			return false;
+		}
+
+		@Override
+		public TreeFilter clone() {
+			return this;
+		}
+
+		@Override
+		public String toString() {
+			return "PATHS_THAT_CAN_CONFLICT"; //$NON-NLS-1$
+		}
 	}
 
 	// Uses the caching mechanism in TreeWalk.getAttributes() to retrieve the

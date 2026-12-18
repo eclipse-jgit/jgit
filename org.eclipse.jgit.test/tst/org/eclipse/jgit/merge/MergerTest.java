@@ -555,6 +555,37 @@ public class MergerTest extends RepositoryTestCase {
 		assertTrue(noProblems);
 	}
 
+	@Theory
+	public void checkOnlyHasNoEffectOnMergeNotInCore(MergeStrategy strategy)
+			throws Exception {
+		Git git = Git.wrap(db);
+
+		writeTrashFile("a", "1\n2\n3\n");
+		writeTrashFile("b", "1\n");
+		git.add().addFilepattern("a").addFilepattern("b").call();
+		RevCommit first = git.commit().setMessage("added a and b").call();
+
+		writeTrashFile("a", "master\n2\n3\n");
+		RevCommit masterCommit = git.commit().setAll(true)
+				.setMessage("modified a on master").call();
+
+		git.checkout().setCreateBranch(true).setStartPoint(first)
+				.setName("side").call();
+		writeTrashFile("a", "1\n2\nside\n");
+		RevCommit sideCommit = git.commit().setAll(true)
+				.setMessage("modified a on side").call();
+
+		ResolveMerger merger = (ResolveMerger) strategy.newMerger(db);
+		merger.setWorkingTreeIterator(new FileTreeIterator(db));
+		merger.setCheckOnly(true);
+		assertTrue(merger.merge(sideCommit, masterCommit));
+		assertNotNull(merger.getResultTreeId());
+		assertEquals("master\n2\nside\n", read("a"));
+		assertEquals(
+				"[a, mode:100644, content:master\n2\nside\n][b, mode:100644, content:1\n]",
+				indexState(CONTENT));
+	}
+
 	/**
 	 * Merging two equal subtrees with an incore merger should lead to a merged
 	 * state, without using a Repository (the 'Gerrit' use case).
