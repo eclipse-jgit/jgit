@@ -9,6 +9,7 @@
  */
 package org.eclipse.jgit.transport.http.apache;
 
+import static org.eclipse.jgit.util.HttpSupport.HDR_CONTENT_LENGTH;
 import static org.eclipse.jgit.util.HttpSupport.METHOD_GET;
 import static org.eclipse.jgit.util.HttpSupport.METHOD_HEAD;
 import static org.eclipse.jgit.util.HttpSupport.METHOD_POST;
@@ -312,6 +313,11 @@ public class HttpClientConnection implements HttpConnection {
 
 	@Override
 	public void setRequestProperty(String name, String value) {
+		// HttpClient derives these from the entity and rejects duplicates
+		if ("Transfer-Encoding".equalsIgnoreCase(name) //$NON-NLS-1$
+				|| HDR_CONTENT_LENGTH.equalsIgnoreCase(name)) {
+			return;
+		}
 		req.addHeader(name, value);
 	}
 
