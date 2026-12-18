@@ -1,0 +1,61 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a88dca89_fa815703",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 9
+      },
+      "lineNbr": 14,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T09:56:20Z",
+      "side": 1,
+      "message": "NIT: wording.\n\n```suggestion\nthe hash length from there. In the loader this is only relevant to read\n```",
+      "range": {
+        "startLine": 14,
+        "startChar": 0,
+        "endLine": 14,
+        "endChar": 25
+      },
+      "revId": "6823e3f7c90d8554e25133b9749f6d618399d0de",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "30afbf98_92191dc3",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexLoader.java",
+        "patchSetId": 9
+      },
+      "lineNbr": 130,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T09:56:20Z",
+      "side": 1,
+      "message": "Before this change a SHA-256 midx was rejected here. Now it loads, but `MultiPackIndexV1` still reads 20-byte `ObjectId`s from the 32-byte OID lookup, so lookups return truncated ids silently. You would need `ObjectId` to be able to hold 32 bytes for this to work as expected (already attempted in I6a97b40c8ca9db3eebe21177b87f55a81b262f92), right?\n\nUntil then, you could keep rejecting formats other than SHA-1 here.",
+      "revId": "6823e3f7c90d8554e25133b9749f6d618399d0de",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "37ebcd6f_c6cc344d",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexLoader.java",
+        "patchSetId": 9
+      },
+      "lineNbr": 132,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T09:56:20Z",
+      "side": 1,
+      "message": "NIT: Same as suggested in [#1262096](https://eclipse.gerrithub.io/c/eclipse-jgit/jgit/+/1262096), keep the original exception:\n\n```suggestion\n\t\t\tthrow new MultiPackIndexFormatException(e.getMessage(), e);\n```",
+      "revId": "6823e3f7c90d8554e25133b9749f6d618399d0de",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
