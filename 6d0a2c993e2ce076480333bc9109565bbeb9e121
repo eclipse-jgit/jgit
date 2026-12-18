@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "e706da9b_29debe86",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/internal/storage/midx/MidxMetadataReaderTest.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 52,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:22:12Z",
+      "side": 1,
+      "message": "NIT: A small comment in the code about which exact git command and which git version generated this file would be helpful for the next person that has to adapt/extend the test.",
+      "revId": "6d0a2c993e2ce076480333bc9109565bbeb9e121",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "5f1f1c1c_f535cd73",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MidxMetadataReader.java",
+        "patchSetId": 6
+      },
+      "lineNbr": 143,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:22:12Z",
+      "side": 1,
+      "message": "```suggestion\n\t\t\tthrow new MultiPackIndexFormatException(e.getMessage(), e);\n```",
+      "revId": "6d0a2c993e2ce076480333bc9109565bbeb9e121",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
