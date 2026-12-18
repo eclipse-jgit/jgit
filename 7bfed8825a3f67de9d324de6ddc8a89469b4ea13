@@ -1,0 +1,72 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f0a4cf23_1d192f67",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/dfs/DfsMidxWriter.java",
+        "patchSetId": 10
+      },
+      "lineNbr": 127,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:11:13Z",
+      "side": 1,
+      "message": "C git sets `\"extensions.objectformat\"` [here](https://github.com/git/git/blob/2b8f67cf026274450a444a363100d33b45040298/setup.c#L2528-L2530) in case it is a known algorithm other than `sha1`, which means that if you use something like this:\n\n```java\nRepository repo \u003d objdb.getRepository();\nString confId \u003d repo.getConfig().getString(\"extensions\", null, \"objectformat\");\n\nObjectFormat f \u003d confId !\u003d null ? ObjectFormat.fromConfId(confId) : ObjectFormat.SHA1;\n```\n\nThen this code would be ready to be used with repositories created by C git.\n\nTo close the circle, JGit should also write `\"extensions.objectformat\"` for repositories using something known but different than `sha1`. But that\u0027s another story.",
+      "revId": "7bfed8825a3f67de9d324de6ddc8a89469b4ea13",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c0a6b1cf_39a3f5de",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/MidxWriter.java",
+        "patchSetId": 10
+      },
+      "lineNbr": 118,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:11:13Z",
+      "side": 1,
+      "message": "You could try to get this from the `repo`. See my comment in `DfsMidxWriter.write(...)`.",
+      "revId": "7bfed8825a3f67de9d324de6ddc8a89469b4ea13",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b973e5de_89c70c45",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexConstants.java",
+        "patchSetId": 10
+      },
+      "lineNbr": 25,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:11:13Z",
+      "side": 1,
+      "message": "Has no more usages and it\u0027s package-friendly (and `internal`). You can delete it.\n```suggestion\n\n```",
+      "revId": "7bfed8825a3f67de9d324de6ddc8a89469b4ea13",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "6b26820f_5cb4ebb8",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/midx/MultiPackIndexWriter.java",
+        "patchSetId": 10
+      },
+      "lineNbr": 123,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T12:11:13Z",
+      "side": 1,
+      "message": "Unrelated to your change, but since you\u0027re working in this class already:\n\n```suggestion\n\t\t\t\tthrow new IllegalStateException(MessageFormat.format(\n```\n\n... so that no placeholders (`{n}`)are shown.",
+      "revId": "7bfed8825a3f67de9d324de6ddc8a89469b4ea13",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
