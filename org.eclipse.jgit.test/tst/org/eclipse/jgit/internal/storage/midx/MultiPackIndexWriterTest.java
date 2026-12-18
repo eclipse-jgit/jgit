@@ -18,7 +18,9 @@ import static org.eclipse.jgit.internal.storage.midx.MultiPackIndexConstants.MID
 import static org.eclipse.jgit.internal.storage.midx.MultiPackIndexConstants.MIDX_CHUNKID_PACKNAMES;
 import static org.eclipse.jgit.internal.storage.midx.MultiPackIndexConstants.MIDX_CHUNKID_REVINDEX;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ import org.eclipse.jgit.internal.storage.file.PackIndex;
 import org.eclipse.jgit.junit.FakeIndexFactory;
 import org.eclipse.jgit.junit.FakeIndexFactory.IndexObject;
 import org.eclipse.jgit.lib.NullProgressMonitor;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.util.NB;
 import org.junit.Test;
 
@@ -184,6 +187,49 @@ public class MultiPackIndexWriterTest {
 		assertEquals(0, result.packNames().size());
 		MidxHeader header = readHeader(out);
 		assertEquals(0, header.packCount());
+	}
+
+	@Test
+	public void write_ridxOrdersManyUnsortedAndLargeOffsetsByPackThenOffset()
+			throws IOException {
+		List<IndexObject> p1 = new ArrayList<>();
+		List<IndexObject> p2 = new ArrayList<>();
+		// >100 objects per pack with reverse and >32-bit offsets to exercise
+		// quicksort partitioning and pack-then-offset order.
+		for (int i = 0; i < 220; i++) {
+			String oid = String.format("%02x%038x", i & 0xff, i + 1);
+			long offset = (i == 0) ? (1L << 34)
+					: (i == 1) ? 0x9000_0000L
+							: 12L + (220 - i) * 37L;
+			if ((i & 1) == 0) {
+				p1.add(object(oid, offset));
+			} else {
+				p2.add(object(oid, offset));
+			}
+		}
+		PackIndexMerger data = PackIndexMerger.builder()
+				.addPack("pack-a.idx", FakeIndexFactory.indexOf(p1))
+				.addPack("pack-b.idx", FakeIndexFactory.indexOf(p2)).build();
+
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		new MultiPackIndexWriter().write(NullProgressMonitor.INSTANCE, out,
+				data);
+		MultiPackIndex loaded = MultiPackIndexLoader
+				.read(new ByteArrayInputStream(out.toByteArray()));
+
+		assertEquals(220, loaded.getObjectCount());
+		int prevPack = -1;
+		long prevOffset = -1;
+		for (int bPos = 0; bPos < loaded.getObjectCount(); bPos++) {
+			ObjectId oid = loaded.getObjectAtBitmapPosition(bPos);
+			int shaPos = loaded.findPosition(oid);
+			int packId = loaded.getPackId(shaPos);
+			long offset = loaded.getOffset(shaPos);
+			assertTrue(packId > prevPack
+					|| (packId == prevPack && offset > prevOffset));
+			prevPack = packId;
+			prevOffset = offset;
+		}
 	}
 
 	private List<Integer> readChunkIds(ByteArrayOutputStream out) {
