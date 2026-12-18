@@ -16,6 +16,58 @@
       "message": "this change might break internal infra of Google in the short term. please don\u0027t make changes to ObjectFormat for the time being.",
       "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4bd0731f_fb8e7288",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 8
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:25:18Z",
+      "side": 1,
+      "message": "If you preserve the public API of `ObjectFormat` and deprecate the methods instead of removing them, you will give consumers enough time to adapt and this change probably won\u0027t be stalled. This is probably what @xingkhuang@google.com meant by \"_might break internal infra_\"?\n\nConcretely, this would mean to do the following in `ObjectFormat`:\n- Restore the `getNumBytes()`, deprecate it and let it return the new `getStringLength()`\n- Restore the `getKey()` and deprecate it\n- Restore the `getAlgorithmIndex()`, deprecate it and let it return the new `getObjectIdVersion()`\n- Restore the `fromKey()`, deprecate it and let it return the new `fromConfId()`. I assume here that the `confId` comes from C git and you want to have it in JGit too. If that\u0027s not the case then you can simply keep `fromKey()` and delete `fromConfId()`. Your call\n\nThe deprecation notes could contain a `@Deprecated(forRemoval \u003d true, since\u003d\"2027-03\")` and the `@deprecated` entry in the JavaDoc could name the new method that replaces the deprecated method, making it easy for consumers to adapt. In Platform we give consumers 2 years to change their code, after that (in this case: 2029-03) we remove the method. That could work here too and Google would have enough time to adapt their infrastructure, right @xingkhuang@google.com?\n\nAnyway, the 2-year period is a decision for the committers and PLs, my comment is meant as a proposal only 🙂\n\nHTH",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "b092b246_10f9efa7",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 8
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:25:18Z",
+      "side": 1,
+      "message": "Hi, may I ask how exactly can this break the infrastructure and what does \"short term\" mean? \n\nDo you mean the removal of the public methods? If yes then I suggested some changes in my review, maybe those help unblock this CR from your side.",
+      "parentUuid": "93e20641_0fc9b28d",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3c041577_9c8a0755",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 88,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:25:18Z",
+      "side": 1,
+      "message": "NIT: `enums` can override methods. You don\u0027t need to do do `if (this \u003d\u003d xyz)`, you can directly override the method `zeroId()` inside `SHA1` and `SHA256`.",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
