@@ -10,6 +10,7 @@
 package org.eclipse.jgit.transport.http.apache;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.net.MalformedURLException;
@@ -41,6 +42,20 @@ public class HttpClientConnectionTest {
 		assertTrue(headerValues.contains("Basic"));
 		assertTrue(headerValues.contains("Digest"));
 		assertTrue(headerValues.contains("NTLM"));
+	}
+
+	@Test
+	public void testSetRequestPropertyIgnoresEntityHeaders() throws Exception {
+		HttpClientConnection connection = new HttpClientConnection(
+				"http://0.0.0.0/");
+		connection.setRequestMethod("PUT");
+		connection.setRequestProperty("Transfer-Encoding", "chunked");
+		connection.setRequestProperty("content-length", "42");
+		connection.setRequestProperty("X-Custom", "value");
+		assertNull(connection.req.getFirstHeader("Transfer-Encoding"));
+		assertNull(connection.req.getFirstHeader("Content-Length"));
+		assertEquals("value",
+				connection.req.getFirstHeader("X-Custom").getValue());
 	}
 
 	private static class HttpResponseMock extends AbstractHttpMessage
