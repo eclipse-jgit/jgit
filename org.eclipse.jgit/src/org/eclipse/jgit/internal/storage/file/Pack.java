@@ -37,6 +37,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -445,8 +446,9 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 	 *            packs to close
 	 */
 	public static void close(Set<Pack> packs) {
-		// TODO(ifrade): purge also nested packs in midx
-		WindowCache.purge(packs);
+		Set<Pack> toPurge = new HashSet<>(packs);
+		packs.forEach(p -> toPurge.addAll(p.getCoveredPacks()));
+		WindowCache.purge(toPurge);
 		packs.forEach(p -> p.closeIndices());
 	}
 

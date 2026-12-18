@@ -11,6 +11,7 @@ package org.eclipse.jgit.internal.storage.file;
 
 import static org.eclipse.jgit.lib.Constants.MIDX_FILE;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -25,6 +26,7 @@ import org.eclipse.jgit.revwalk.RevBlob;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.storage.file.WindowCacheConfig;
+import org.eclipse.jgit.storage.file.WindowCacheStats;
 import org.eclipse.jgit.storage.pack.PackConfig;
 import org.junit.Before;
 import org.junit.Test;
@@ -70,6 +72,20 @@ public class PackDirectoryTest extends LocalDiskRepositoryTestCase {
 
 		packs = repo.getObjectDatabase().getPacks();
 		assertEquals(2, packs.size());
+	}
+
+	@Test
+	public void close_releasesPacksCoveredByMidx() throws Exception {
+		TestRepoObjects objects = createThreePacks();
+		writeMidxOverAllPacks();
+		assertEquals(1, repo.getObjectDatabase().getPacks().size());
+		repo.open(objects.contentsOfA()).getBytes();
+		repo.open(objects.contentsOfB()).getBytes();
+		assertTrue(WindowCacheStats.getStats().getOpenFileCount() > 0);
+
+		repo.getObjectDatabase().close();
+
+		assertEquals(0, WindowCacheStats.getStats().getOpenFileCount());
 	}
 
 	private TestRepoObjects createThreePacks() throws Exception {
