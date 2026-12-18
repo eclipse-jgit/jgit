@@ -527,6 +527,15 @@ class PackDirectory {
 			}
 		}
 
+		for (Pack p : list) {
+			p.setCoveredByMidx(false);
+		}
+		if (theMidx != null) {
+			for (Pack p : theMidx.getCoveredPacks()) {
+				p.setCoveredByMidx(true);
+			}
+		}
+
 		// If we did not discover any new files, the modification time was not
 		// changed, and we did not remove any files, then the set of files is
 		// the same as the set we were given. Instead of building a new object

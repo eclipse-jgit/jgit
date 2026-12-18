@@ -115,6 +115,33 @@ public class PackMidxTest extends LocalDiskRepositoryTestCase {
 	}
 
 	@Test
+	public void midx_readsCoveredPacksWithoutTheirIndex() throws Exception {
+		TestRepoObjects objs = createThreePacks();
+		writeAndOpenMidxAllPacks();
+
+		try (FileRepository fresh = new FileRepository(repo.getDirectory())) {
+			Collection<Pack> packs = fresh.getObjectDatabase().getPacks();
+			assertEquals(1, packs.size());
+			assertTrue(packs.iterator().next() instanceof PackMidx);
+			File packDir = fresh.getObjectDatabase().getPackDirectory();
+			for (File f : packDir.listFiles()) {
+				if (f.getName().endsWith(".idx")) {
+					Files.delete(f.toPath());
+				}
+			}
+
+			try (ObjectReader reader = fresh.newObjectReader()) {
+				assertEquals("contents of a", new String(
+						reader.open(objs.contentsOfA).getCachedBytes(), UTF_8));
+				assertEquals("contents of b", new String(
+						reader.open(objs.contentsOfB).getCachedBytes(), UTF_8));
+				assertEquals(Constants.OBJ_COMMIT,
+						reader.open(objs.commitC).getType());
+			}
+		}
+	}
+
+	@Test
 	public void midx_getObjectCount() throws Exception {
 		createThreePacks();
 		PackMidx midx = writeAndOpenMidxAllPacks();

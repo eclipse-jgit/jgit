@@ -186,7 +186,9 @@ public class PackMidx extends Pack {
 		if (pos < 0) {
 			return null;
 		}
-		return packsInIdOrder.get(getMidx().getPackId(pos)).get(curs, id);
+		MultiPackIndex theMidx = getMidx();
+		return packsInIdOrder.get(theMidx.getPackId(pos)).getAtOffset(curs,
+				theMidx.getOffset(pos));
 	}
 
 	@Override
