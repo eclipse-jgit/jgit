@@ -26,6 +26,30 @@
     {
       "unresolved": false,
       "key": {
+        "uuid": "67fac03a_9e5de6f4",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 12
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 1039515
+      },
+      "writtenOn": "2026-12-18T14:35:47Z",
+      "side": 1,
+      "message": "Good catch! Yeah, a single commit is still possible. I\u0027ve updated the commit message",
+      "parentUuid": "bce4bab9_766d5b57",
+      "range": {
+        "startLine": 25,
+        "startChar": 0,
+        "endLine": 28,
+        "endChar": 9
+      },
+      "revId": "d3b4d4578ba92fe7f5dff0a54cd3b474ed49c3c6",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
         "uuid": "35922de5_8833000c",
         "filename": "/PATCHSET_LEVEL",
         "patchSetId": 12
