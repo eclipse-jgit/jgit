@@ -130,6 +130,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "cee0e9c3_21784df5",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 123,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:56:18Z",
+      "side": 1,
+      "message": "Using `ordinal()` means that if someone arbitrarily decides to change the order of the constants in the code, the returned value here would change. Since the value is something that will probably end up being written in a file on disk (midx, commit-graph and `.rev` files), changing it will break something.\n\nIn short: this change effectively makes the order of the constants an undocumented part of the public API of `ObjectFormat`.\n\nI suggest you revert back to using `algorithmIndex`",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "75cff442_bdd795dc",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 8
