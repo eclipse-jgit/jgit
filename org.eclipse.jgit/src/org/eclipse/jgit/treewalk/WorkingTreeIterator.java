@@ -124,6 +124,9 @@ public abstract class WorkingTreeIterator extends AbstractTreeIterator {
 	/** If there is a .gitignore file present, the parsed rules from it. */
 	private IgnoreNode ignoreNode;
 
+	/** Whether the directory of this iterator is ignored, once computed. */
+	private Boolean ownDirectoryIgnored;
+
 	/**
 	 * cached clean filter command. Use a Ref in order to distinguish between
 	 * the ref not cached yet and the value null
@@ -716,10 +719,16 @@ public abstract class WorkingTreeIterator extends AbstractTreeIterator {
 		// the "ignored" flag, we know at this point that the parent directory
 		// is definitely not ignored, thus the path can only become ignored if
 		// there is a rule matching the path itself.
-		if (isDirectoryIgnored(parentRel)) {
+		if ("".equals(parentRel) ? isOwnDirectoryIgnored() //$NON-NLS-1$
+				: isDirectoryIgnored(parentRel)) {
 			return true;
 		}
+		return isEntryIgnoredByRules(pathRel, pLen, fileMode);
+	}
 
+	// The caller has already checked that the entry's directory is not ignored.
+	private boolean isEntryIgnoredByRules(String pathRel, int pLen,
+			int fileMode) throws IOException {
 		IgnoreNode rules = getIgnoreNode();
 		final Boolean ignored = rules != null
 				? rules.checkIgnored(pathRel, FileMode.TREE.equals(fileMode))
@@ -727,9 +736,21 @@ public abstract class WorkingTreeIterator extends AbstractTreeIterator {
 		if (ignored != null) {
 			return ignored.booleanValue();
 		}
-		return parent instanceof WorkingTreeIterator
-				&& ((WorkingTreeIterator) parent).isEntryIgnored(pLen,
-						fileMode);
+		if (!(parent instanceof WorkingTreeIterator)) {
+			return false;
+		}
+		WorkingTreeIterator p = (WorkingTreeIterator) parent;
+		String parentPathRel = p.getIgnoreNode() != null ? TreeWalk.pathOf(
+				p.path, 0 < p.pathOffset ? p.pathOffset - 1 : p.pathOffset,
+				pLen) : null;
+		return p.isEntryIgnoredByRules(parentPathRel, pLen, fileMode);
+	}
+
+	private boolean isOwnDirectoryIgnored() throws IOException {
+		if (ownDirectoryIgnored == null) {
+			ownDirectoryIgnored = Boolean.valueOf(isDirectoryIgnored("")); //$NON-NLS-1$
+		}
+		return ownDirectoryIgnored.booleanValue();
 	}
 
 	private IgnoreNode getIgnoreNode() throws IOException {
