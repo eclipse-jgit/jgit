@@ -430,7 +430,23 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 	@Nullable
 	ObjectLoader get(WindowCursor curs, AnyObjectId id)
 			throws IOException {
-		final long offset = idx().findOffset(id);
+		return get(curs, idx().findOffset(id));
+	}
+
+	/**
+	 * Get the object at an offset in this pack, unless it is known as corrupt.
+	 *
+	 * @param curs
+	 *            temporary working space associated with the calling thread.
+	 * @param offset
+	 *            offset of the object in this pack, negative if not found.
+	 * @return the object loader, or null if there is no usable object.
+	 * @throws IOException
+	 *             the pack file could not be read.
+	 */
+	@Nullable
+	ObjectLoader get(WindowCursor curs, long offset)
+			throws IOException {
 		return 0 < offset && !isCorrupt(offset) ? load(curs, offset) : null;
 	}
 
@@ -960,7 +976,9 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 	}
 
 	private void onOpenPack() throws IOException {
-		final PackIndex idx = idx();
+		// Covered packs of a midx are read without their index, so only check
+		// against an index that is already loaded.
+		final PackIndex idx = loadedIdx.getOptional().orElse(null);
 		final byte[] buf = new byte[20];
 
 		fd.seek(0);
@@ -974,7 +992,7 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 			throw new UnsupportedPackVersionException(vers);
 		}
 
-		if (packCnt != idx.getObjectCount()) {
+		if (idx != null && packCnt != idx.getObjectCount()) {
 			throw new PackMismatchException(MessageFormat.format(
 					JGitText.get().packObjectCountMismatch,
 					Long.valueOf(packCnt), Long.valueOf(idx.getObjectCount()),
@@ -983,12 +1001,16 @@ public class Pack implements Iterable<PackIndex.MutableEntry> {
 
 		fd.seek(length - 20);
 		fd.readFully(buf, 0, 20);
-		if (!Arrays.equals(buf, packChecksum)) {
+		if (packChecksum == null) {
+			// Loading the index later compares its checksum against this.
+			packChecksum = buf;
+			fileSnapshot.setChecksum(ObjectId.fromRaw(packChecksum));
+		} else if (!Arrays.equals(buf, packChecksum)) {
 			throw new PackMismatchException(
 					MessageFormat.format(JGitText.get().packChecksumMismatch,
 							getPackFile(), PackExt.PACK.getExtension(),
 							Hex.toHexString(buf), PackExt.INDEX.getExtension(),
-							Hex.toHexString(idx.getChecksum())));
+							Hex.toHexString(packChecksum)));
 		}
 	}
 
