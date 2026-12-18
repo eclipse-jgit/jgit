@@ -1,6 +1,29 @@
 {
   "comments": [
     {
+      "unresolved": true,
+      "key": {
+        "uuid": "bce4bab9_766d5b57",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 12
+      },
+      "lineNbr": 28,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T13:53:31Z",
+      "side": 1,
+      "message": "But since PS10 only a new **multi**-commit cherry-pick/revert is rejected, right? A **single**-commit one is still allowed while a sequence is in progress (same as in native Git).",
+      "range": {
+        "startLine": 25,
+        "startChar": 0,
+        "endLine": 28,
+        "endChar": 9
+      },
+      "revId": "d3b4d4578ba92fe7f5dff0a54cd3b474ed49c3c6",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": false,
       "key": {
         "uuid": "35922de5_8833000c",
