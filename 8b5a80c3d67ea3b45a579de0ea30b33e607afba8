@@ -225,6 +225,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "a605361e_13d3e04e",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 4
+      },
+      "lineNbr": 232,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "`Sha1`, `sHa256` etc still throw, the check is not really case-insensitve yet. Also the value `null` throws a `NullPointerException` instead of an `IllegalArgumentException` as it did before.",
+      "parentUuid": "623ae4f2_541c2cae",
+      "revId": "8b5a80c3d67ea3b45a579de0ea30b33e607afba8",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "b63602b3_b2f6fcb0",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 4

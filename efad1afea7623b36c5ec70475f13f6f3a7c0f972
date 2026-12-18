@@ -3,6 +3,29 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "9678b344_3c264283",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 8
+      },
+      "lineNbr": 9,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "```suggestion\n* Remove key from the enum. The method that looks up by configuration\n```",
+      "range": {
+        "startLine": 9,
+        "startChar": 44,
+        "endLine": 9,
+        "endChar": 52
+      },
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "93e20641_0fc9b28d",
         "filename": "/PATCHSET_LEVEL",
         "patchSetId": 8
@@ -73,6 +96,23 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "9f3e8d43_a6a6ce1c",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 16,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "NIT: Missing blank line. I only noticed because I ran `Ctrl + Shift + O` (organize imports):\n\n```suggestion\n\nimport org.eclipse.jgit.internal.JGitText;\n```",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "3c041577_9c8a0755",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 8
@@ -84,6 +124,63 @@
       "writtenOn": "2026-12-18T08:25:18Z",
       "side": 1,
       "message": "NIT: `enums` can override methods. You don\u0027t need to do do `if (this \u003d\u003d xyz)`, you can directly override the method `zeroId()` inside `SHA1` and `SHA256`.",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "75cff442_bdd795dc",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 229,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "I would revert to the `for`-loop implementation, which is really case-insensitive, and keep the `throw new IllegalArgumentException(MessageFormat.format(JGitText.get().unknownObjectConfId, name)`",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "bbf4477b_d196a33a",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 259,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "There is a compiler warning (visible in the IDE): you could generate a `serialVersionUID`to get rid of it.",
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f63550c7_63a5cd68",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 262,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T08:44:25Z",
+      "side": 1,
+      "message": "Another warning, this time is auto-boxing.\n\n```suggestion\n\t\t\t\t\tInteger.valueOf(oidVersion)));\n```",
+      "range": {
+        "startLine": 262,
+        "startChar": 5,
+        "endLine": 262,
+        "endChar": 15
+      },
       "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
