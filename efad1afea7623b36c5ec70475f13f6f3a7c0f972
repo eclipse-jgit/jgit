@@ -164,6 +164,29 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "349060e4_2ab58ad3",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
+        "patchSetId": 8
+      },
+      "lineNbr": 253,
+      "author": {
+        "id": 1039063
+      },
+      "writtenOn": "2026-12-18T09:41:44Z",
+      "side": 1,
+      "message": "While reviewing I729948bb3eaca3a872f05122310b7cef6a6a6964 I noticed that this code suffers from the same problem as `getObjectIdVersion()`: it makes the ordering of the constants in `ObjectFormat` an undocumented part of the public API.\n\nI suggest you revert back to using `algorithmIndex`.",
+      "range": {
+        "startLine": 249,
+        "startChar": 2,
+        "endLine": 253,
+        "endChar": 47
+      },
+      "revId": "efad1afea7623b36c5ec70475f13f6f3a7c0f972",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "bbf4477b_d196a33a",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/lib/ObjectFormat.java",
         "patchSetId": 8
