@@ -120,6 +120,12 @@ public class HttpSupport {
 	public static final String HDR_ACCEPT_ENCODING = "Accept-Encoding"; //$NON-NLS-1$
 
 	/**
+	 * The {@code Transfer-Encoding} header.
+	 * @since 8.1
+	 */
+	public static final String HDR_TRANSFER_ENCODING = "Transfer-Encoding"; //$NON-NLS-1$
+
+	/**
 	 * The {@code Location} header.
 	 * @since 4.7
 	 */

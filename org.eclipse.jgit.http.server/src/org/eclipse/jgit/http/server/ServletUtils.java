@@ -16,6 +16,7 @@ import static org.eclipse.jgit.util.HttpSupport.ENCODING_X_GZIP;
 import static org.eclipse.jgit.util.HttpSupport.HDR_ACCEPT_ENCODING;
 import static org.eclipse.jgit.util.HttpSupport.HDR_CONTENT_ENCODING;
 import static org.eclipse.jgit.util.HttpSupport.HDR_ETAG;
+import static org.eclipse.jgit.util.HttpSupport.HDR_TRANSFER_ENCODING;
 import static org.eclipse.jgit.util.HttpSupport.TEXT_PLAIN;
 
 import java.io.ByteArrayOutputStream;
@@ -27,13 +28,13 @@ import java.text.MessageFormat;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
+
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Common utility functions for servlets.
@@ -109,7 +110,7 @@ public final class ServletUtils {
 	}
 
 	static boolean isChunked(HttpServletRequest req) {
-		return "chunked".equals(req.getHeader("Transfer-Encoding"));
+		return "chunked".equals(req.getHeader(HDR_TRANSFER_ENCODING));
 	}
 
 	/**
