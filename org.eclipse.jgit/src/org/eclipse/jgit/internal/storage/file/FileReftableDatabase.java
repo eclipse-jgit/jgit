@@ -207,6 +207,12 @@ public class FileReftableDatabase extends RefDatabase {
 	}
 
 	@Override
+	public List<Ref> getRefsByPrefix(String prefix) throws IOException {
+		autoRefresh();
+		return reftableDatabase.getRefsByPrefix(prefix);
+	}
+
+	@Override
 	public List<Ref> getRefsByPrefixWithExclusions(String include, Set<String> excludes)
 			throws IOException {
 		autoRefresh();
