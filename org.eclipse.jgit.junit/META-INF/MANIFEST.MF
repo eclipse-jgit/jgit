@@ -48,3 +48,4 @@ Export-Package: org.eclipse.jgit.junit;version="7.9.0";
    org.junit.runner,
    org.eclipse.jgit.util.time",
  org.eclipse.jgit.junit.time;version="7.9.0";uses:="org.eclipse.jgit.util.time"
+
