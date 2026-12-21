@@ -10,6 +10,7 @@
 
 package org.eclipse.jgit.util.io;
 
+import java.lang.ref.WeakReference;
 import java.text.MessageFormat;
 
 import org.eclipse.jgit.internal.JGitText;
@@ -52,9 +53,12 @@ public final class InterruptTimer {
 	/** The deadline of a timer which is not armed. */
 	private static final long UNARMED = 0;
 
-	private final AlarmState state;
+	private final TimerThread timerThread;
 
-	private final AlarmThread thread;
+	/** Time in ms when the timer fires, or UNARMED. */
+	long deadline;
+
+	private Thread callingThread;
 
 	final AutoKiller autoKiller;
 
@@ -74,10 +78,9 @@ public final class InterruptTimer {
 	 *            name of the timer thread.
 	 */
 	public InterruptTimer(String threadName) {
-		state = new AlarmState();
-		autoKiller = new AutoKiller(state);
-		thread = new AlarmThread(threadName, state);
-		thread.start();
+		timerThread = new TimerThread(threadName, this);
+		autoKiller = new AutoKiller(timerThread);
+		timerThread.start();
 	}
 
 	/**
@@ -93,22 +96,22 @@ public final class InterruptTimer {
 					JGitText.get().invalidTimeout,
 					Integer.valueOf(timeoutMillis)));
 		Thread.interrupted();
-		state.begin(timeoutMillis);
+		timerThread.begin(this, timeoutMillis);
 	}
 
 	/**
 	 * Disable the interrupt timer, as the operation is complete.
 	 */
 	public void end() {
-		state.end();
+		timerThread.end(this);
 	}
 
 	/**
 	 * Shutdown the timer thread, and wait for it to terminate.
 	 */
 	public void terminate() {
-		state.terminate();
-		joinUninterruptibly(thread);
+		timerThread.terminate();
+		joinUninterruptibly(timerThread);
 	}
 
 	/**
@@ -137,54 +140,50 @@ public final class InterruptTimer {
 		}
 	}
 
-	static final class AlarmThread extends Thread {
-		AlarmThread(String name, AlarmState q) {
-			super(q);
-			setName(name);
-			setDaemon(true);
-		}
-	}
-
-	// The trick here is, the AlarmThread does not have a reference to the
+	// The trick here is, the TimerThread does not have a reference to the
 	// AutoKiller instance, only the InterruptTimer itself does. Thus when
 	// the InterruptTimer is GC'd, the AutoKiller is also unreachable and
-	// can be GC'd. When it gets finalized, it tells the AlarmThread to
+	// can be GC'd. When it gets finalized, it tells the TimerThread to
 	// terminate, triggering the thread to exit gracefully.
 	//
 	private static final class AutoKiller {
-		private final AlarmState state;
+		private final TimerThread timerThread;
 
-		AutoKiller(AlarmState s) {
-			state = s;
+		AutoKiller(TimerThread t) {
+			timerThread = t;
 		}
 
 		@Override
 		protected void finalize() throws Throwable {
-			state.terminate();
+			timerThread.terminate();
 		}
 	}
 
-	static final class AlarmState implements Runnable {
+	static final class TimerThread extends Thread {
 		/** Longest the timer thread sleeps between checks while idle. */
 		private static final long IDLE_SLEEP_MILLIS = 1000;
 
-		private Thread callingThread;
-
-		/** Time in ms when the timer fires, or UNARMED. */
-		private long deadline;
+		/**
+		 * The timer served. Held weakly so that neither an armed nor an idle
+		 * timer thread keeps an InterruptTimer reachable.
+		 */
+		private final WeakReference<InterruptTimer> armedTimer;
 
 		/** Time run() will next wake without being notified. */
 		private long nextWakeUpTimeMillis;
 
 		private boolean terminated;
 
-		AlarmState() {
-			callingThread = Thread.currentThread();
+		TimerThread(String name, InterruptTimer timer) {
+			setName(name);
+			setDaemon(true);
+			timer.callingThread = Thread.currentThread();
+			armedTimer = new WeakReference<>(timer);
 		}
 
 		@Override
 		public synchronized void run() {
-			while (!terminated && callingThread.isAlive()) {
+			while (!terminated) {
 				try {
 					long now = now();
 					nextWakeUpTimeMillis = getNextWakeUpTimeMillis(now);
@@ -196,7 +195,11 @@ public final class InterruptTimer {
 		}
 
 		/**
-		 * Get the time run() should next wake without being notified.
+		 * Get the time run() should next wake without being notified, after
+		 * interrupting the calling thread if the timer is due.
+		 * <p>
+		 * This is a separate method so that no local variable keeps the timer
+		 * reachable while run() waits.
 		 *
 		 * @param now
 		 *            the current time in ms
@@ -204,51 +207,66 @@ public final class InterruptTimer {
 		 *         again
 		 */
 		private long getNextWakeUpTimeMillis(long now) {
-			long deadline = getDeadlineOrInterruptIfNeeded(now);
+			long deadline = UNARMED;
+			InterruptTimer timer = armedTimer.get();
+			if (timer != null) {
+				if (timer.callingThread.isAlive()) {
+					deadline = getDeadlineOrInterruptIfNeeded(timer, now);
+				} else {
+					terminated = true;
+				}
+			}
 			// Avoid expensive notifications in begin/end loops by
 			// keeping a deadline while idle
 			return isArmed(deadline) ? deadline : now + IDLE_SLEEP_MILLIS;
 		}
 
 		/**
-		 * Get the deadline, or interrupt the calling thread if it is due.
+		 * Get the deadline of a timer, or interrupt its calling thread if the
+		 * timer is due.
 		 *
+		 * @param timer
+		 *            the timer to check
 		 * @param now
 		 *            the current time in ms
-		 * @return the deadline, or 0 if the timer is not armed or it was due
-		 *         and has been interrupted
+		 * @return the deadline of the timer, or 0 if it is not armed or it was
+		 *         due and has been interrupted
 		 */
-		private long getDeadlineOrInterruptIfNeeded(long now) {
-			if (deadline == UNARMED || deadline > now) {
-				return deadline;
+		private long getDeadlineOrInterruptIfNeeded(InterruptTimer timer,
+				long now) {
+			if (timer.deadline == UNARMED || timer.deadline > now) {
+				return timer.deadline;
 			}
-			deadline = UNARMED;
-			callingThread.interrupt();
+			timer.deadline = UNARMED;
+			timer.callingThread.interrupt();
 			return UNARMED;
 		}
 
-		synchronized void begin(int timeoutMillis) {
+		synchronized void begin(InterruptTimer timer, int timeoutMillis) {
 			if (terminated)
 				throw new IllegalStateException(JGitText.get().timerAlreadyTerminated);
-			callingThread = Thread.currentThread();
-			deadline = now() + timeoutMillis;
-			if (deadline < nextWakeUpTimeMillis) {
+			timer.callingThread = Thread.currentThread();
+			timer.deadline = now() + timeoutMillis;
+			if (timer.deadline < nextWakeUpTimeMillis) {
 				notifyAll();
 			} // else avoid the expensive notify when the runloop will already wake in time
 		}
 
-		synchronized void end() {
-			if (deadline == UNARMED) {
+		synchronized void end(InterruptTimer timer) {
+			if (timer.deadline == UNARMED) {
 				// Already fired (or not armed): clear any interrupt delivered.
 				Thread.interrupted();
 			} else {
-				deadline = UNARMED;
+				timer.deadline = UNARMED;
 			}
 		}
 
 		synchronized void terminate() {
 			if (!terminated) {
-				deadline = UNARMED;
+				InterruptTimer timer = armedTimer.get();
+				if (timer != null) {
+					timer.deadline = UNARMED;
+				}
 				terminated = true;
 				notifyAll();
 			}

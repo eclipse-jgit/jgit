@@ -54,7 +54,7 @@ public class TimeoutInputStreamTest {
 	public void tearDown() throws Exception {
 		timer.terminate();
 		for (Thread t : active())
-			assertFalse(t instanceof InterruptTimer.AlarmThread);
+			assertFalse(t instanceof InterruptTimer.TimerThread);
 	}
 
 	@Test

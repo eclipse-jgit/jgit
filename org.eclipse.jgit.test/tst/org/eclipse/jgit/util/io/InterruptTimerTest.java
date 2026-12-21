@@ -41,7 +41,7 @@ public class InterruptTimerTest {
 	public void tearDown() {
 		timer.terminate();
 		for (Thread t : active())
-			assertFalse(t instanceof InterruptTimer.AlarmThread);
+			assertFalse(t instanceof InterruptTimer.TimerThread);
 	}
 
 	@Test
