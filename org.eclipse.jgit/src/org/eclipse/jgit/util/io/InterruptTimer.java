@@ -80,16 +80,17 @@ public final class InterruptTimer {
 	/**
 	 * Arm the interrupt timer before entering a blocking operation.
 	 *
-	 * @param timeout
+	 * @param timeoutMillis
 	 *            number of milliseconds before the interrupt should trigger.
 	 *            Must be &gt; 0.
 	 */
-	public void begin(int timeout) {
-		if (timeout <= 0)
+	public void begin(int timeoutMillis) {
+		if (timeoutMillis <= 0)
 			throw new IllegalArgumentException(MessageFormat.format(
-					JGitText.get().invalidTimeout, Integer.valueOf(timeout)));
+					JGitText.get().invalidTimeout,
+					Integer.valueOf(timeoutMillis)));
 		Thread.interrupted();
-		state.begin(timeout);
+		state.begin(timeoutMillis);
 	}
 
 	/**
@@ -192,14 +193,14 @@ public final class InterruptTimer {
 			}
 		}
 
-		synchronized void begin(int timeout) {
+		synchronized void begin(int timeoutMillis) {
 			if (terminated)
 				throw new IllegalStateException(JGitText.get().timerAlreadyTerminated);
 			callingThread = Thread.currentThread();
-			deadline = now() + timeout;
-			if (lastTimeout != timeout) {
-				boolean isNotify = lastTimeout == 0 || lastTimeout > timeout;
-				lastTimeout = timeout;
+			deadline = now() + timeoutMillis;
+			if (lastTimeout != timeoutMillis) {
+				boolean isNotify = lastTimeout == 0 || lastTimeout > timeoutMillis;
+				lastTimeout = timeoutMillis;
 				if (isNotify) {
 					notifyAll();
 				} // else avoid the expensive notify when the runloop will already timeout in time
