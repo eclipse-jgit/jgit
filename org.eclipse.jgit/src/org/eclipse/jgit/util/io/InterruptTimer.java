@@ -49,6 +49,9 @@ import org.eclipse.jgit.internal.JGitText;
  * @see TimeoutInputStream
  */
 public final class InterruptTimer {
+	/** The deadline of a timer which is not armed. */
+	private static final long UNARMED = 0;
+
 	private final AlarmState state;
 
 	private final AlarmThread thread;
@@ -162,13 +165,16 @@ public final class InterruptTimer {
 	}
 
 	static final class AlarmState implements Runnable {
+		/** Longest the timer thread sleeps between checks while idle. */
+		private static final long IDLE_SLEEP_MILLIS = 1000;
+
 		private Thread callingThread;
 
-		private int lastTimeout;
+		/** Time in ms when the timer fires, or UNARMED. */
 		private long deadline;
 
-		// Absolute time when the current idle wait will expire; 0 when not idle.
-		private long idleWakeAt;
+		/** Time run() will next wake without being notified. */
+		private long nextWakeUpTimeMillis;
 
 		private boolean terminated;
 
@@ -180,29 +186,45 @@ public final class InterruptTimer {
 		public synchronized void run() {
 			while (!terminated && callingThread.isAlive()) {
 				try {
-					if (deadline > 0) {
-						final long delay = deadline - now();
-						if (delay <= 0) {
-							deadline = 0;
-							callingThread.interrupt();
-						} else {
-							wait(delay);
-						}
-					} else {
-						// When the timer is not running, avoid waking up more than once a second
-						long idleMs = lastTimeout == 0 ? 1000 : lastTimeout;
-						idleWakeAt = now() + idleMs;
-						try {
-							wait(idleMs);
-						} finally {
-							idleWakeAt = 0;
-							lastTimeout = 0;
-						}
-					}
+					long now = now();
+					nextWakeUpTimeMillis = getNextWakeUpTimeMillis(now);
+					wait(nextWakeUpTimeMillis - now);
 				} catch (InterruptedException e) {
 					// Treat an interrupt as notice to examine state.
 				}
 			}
+		}
+
+		/**
+		 * Get the time run() should next wake without being notified.
+		 *
+		 * @param now
+		 *            the current time in ms
+		 * @return the deadline if the timer is armed, else a time to check
+		 *         again
+		 */
+		private long getNextWakeUpTimeMillis(long now) {
+			long deadline = getDeadlineOrInterruptIfNeeded(now);
+			// Avoid expensive notifications in begin/end loops by
+			// keeping a deadline while idle
+			return isArmed(deadline) ? deadline : now + IDLE_SLEEP_MILLIS;
+		}
+
+		/**
+		 * Get the deadline, or interrupt the calling thread if it is due.
+		 *
+		 * @param now
+		 *            the current time in ms
+		 * @return the deadline, or 0 if the timer is not armed or it was due
+		 *         and has been interrupted
+		 */
+		private long getDeadlineOrInterruptIfNeeded(long now) {
+			if (deadline == UNARMED || deadline > now) {
+				return deadline;
+			}
+			deadline = UNARMED;
+			callingThread.interrupt();
+			return UNARMED;
 		}
 
 		synchronized void begin(int timeoutMillis) {
@@ -210,34 +232,34 @@ public final class InterruptTimer {
 				throw new IllegalStateException(JGitText.get().timerAlreadyTerminated);
 			callingThread = Thread.currentThread();
 			deadline = now() + timeoutMillis;
-			if (lastTimeout != timeoutMillis) {
-				boolean isNotify = lastTimeout == 0 || lastTimeout > timeoutMillis;
-				lastTimeout = timeoutMillis;
-				if (isNotify) {
-					notifyAll();
-				} // else avoid the expensive notify when the runloop will already timeout in time
-			} else if (idleWakeAt > 0 && idleWakeAt >= deadline) {
-				// Same timeout as before, but the idle wait could expire at or
-				// after the new deadline — wake the thread so it re-arms with
-				// the correct deadline.
+			if (deadline < nextWakeUpTimeMillis) {
 				notifyAll();
-			}
+			} // else avoid the expensive notify when the runloop will already wake in time
 		}
 
 		synchronized void end() {
-			if (0 == deadline) {
+			if (deadline == UNARMED) {
+				// Already fired (or not armed): clear any interrupt delivered.
 				Thread.interrupted();
 			} else {
-				deadline = 0;
+				deadline = UNARMED;
 			}
 		}
 
 		synchronized void terminate() {
 			if (!terminated) {
-				deadline = 0;
+				deadline = UNARMED;
 				terminated = true;
 				notifyAll();
 			}
+		}
+
+		/**
+		 * Whether a deadline is a time at which the timer will fire, and not
+		 * UNARMED.
+		 */
+		private static boolean isArmed(long deadline) {
+			return deadline > 0;
 		}
 
 		private static long now() {
