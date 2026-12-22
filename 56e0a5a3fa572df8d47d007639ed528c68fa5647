@@ -1,6 +1,52 @@
 {
   "comments": [
     {
+      "unresolved": true,
+      "key": {
+        "uuid": "0b505441_e5d58f9a",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 5
+      },
+      "lineNbr": 20,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-22T00:33:16Z",
+      "side": 1,
+      "message": "This looks like a bug, not something we need to just accept as-is and then put a cache on top of it.\n\nThis is a patch for a problem: we should fix it and avoid loading and scanning the ref-tables every time.\n\nThe ref-table design assumes immutable tables; therefore, they should be read into memory once during the snapshot\u0027s loading phase.",
+      "range": {
+        "startLine": 17,
+        "startChar": 0,
+        "endLine": 20,
+        "endChar": 31
+      },
+      "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "a6159883_a1fd9dfa",
+        "filename": "/COMMIT_MSG",
+        "patchSetId": 5
+      },
+      "lineNbr": 34,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-22T00:33:16Z",
+      "side": 1,
+      "message": "This is wrong, IMHO, for two reasons:\n\n1. Why make it configurable? Why would someone want to go slowly and read the same immutable data from disk over and over again?\n\n2. You are caching the _merged status_ of the tables, not the individual tables. That creates a very expensive reload of the same tables that isn\u0027t needed. If you have 1M refs and add one extra ref, you\u0027re evicting the whole thing, which shouldn\u0027t be necessary.",
+      "range": {
+        "startLine": 31,
+        "startChar": 0,
+        "endLine": 34,
+        "endChar": 39
+      },
+      "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": false,
       "key": {
         "uuid": "0c69b1f5_439e4ae8",
@@ -14,6 +60,23 @@
       "writtenOn": "2026-12-21T21:00:28Z",
       "side": 1,
       "message": "trigger build",
+      "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "2a8bb5a6_49c5fe44",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-22T00:33:16Z",
+      "side": 1,
+      "message": "I am giving a -1, but if you read the feedback, I believe we should rediscuss the overall approach. If we fix the root cause of the problem, we don\u0027t need this change at all.",
       "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
