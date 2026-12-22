@@ -13,6 +13,8 @@ package org.eclipse.jgit.util;
 import static java.time.Instant.EPOCH;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeNoException;
@@ -20,9 +22,14 @@ import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
@@ -40,7 +47,10 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jgit.errors.CommandFailedException;
 import org.eclipse.jgit.junit.MockSystemReader;
 import org.eclipse.jgit.junit.RepositoryTestCase;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.RepositoryCache;
+import org.eclipse.jgit.lib.StoredConfig;
+import org.eclipse.jgit.util.FS.FileStoreAttributes;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
@@ -246,6 +256,153 @@ public class FSTest {
 					Files.delete(f);
 				}
 			}
+		}
+	}
+
+	@Test
+	public void testFileStoreAttributesFromDefaultConfig() throws Exception {
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertEquals(Duration.ofMillis(7),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ofMillis(3), attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+	}
+
+	@Test
+	public void testFileStoreAttributesFromConfigPreferFileStoreSection()
+			throws Exception {
+		String key = FileStoreAttributes
+				.getConfigKey(Files.getFileStore(trash.toPath()));
+		setFileStoreAttributes(key, "5 milliseconds", "1 milliseconds");
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertEquals(Duration.ofMillis(5),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ofMillis(1), attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+	}
+
+	@Test
+	public void testFileStoreAttributesFromConfigDontMixSections()
+			throws Exception {
+		String key = FileStoreAttributes
+				.getConfigKey(Files.getFileStore(trash.toPath()));
+		setFileStoreAttributes(key, "5 milliseconds", null);
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertEquals(Duration.ofMillis(5),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ZERO, attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+	}
+
+	@Test
+	public void testFileStoreAttributesMeasuredWithoutConfig()
+			throws Exception {
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertNotSame(FileStoreAttributes.FALLBACK_FILESTORE_ATTRIBUTES,
+				attributes);
+		assertFalse(probes.isEmpty());
+	}
+
+	@Test
+	public void testFileStoreAttributesMeasuredWithoutTimestampResolution()
+			throws Exception {
+		setFileStoreAttributes(null, null, "10 seconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertNotSame(FileStoreAttributes.FALLBACK_FILESTORE_ATTRIBUTES,
+				attributes);
+		assertNotEquals(Duration.ofSeconds(10),
+				attributes.getMinimalRacyInterval());
+		assertFalse(probes.isEmpty());
+	}
+
+	private static void setFileStoreAttributes(String subsection,
+			String timestampResolution, String minRacyThreshold)
+			throws Exception {
+		StoredConfig config = SystemReader.getInstance().getUserConfig();
+		if (timestampResolution != null) {
+			config.setString(ConfigConstants.CONFIG_FILESYSTEM_SECTION,
+					subsection, ConfigConstants.CONFIG_KEY_TIMESTAMP_RESOLUTION,
+					timestampResolution);
+		}
+		if (minRacyThreshold != null) {
+			config.setString(ConfigConstants.CONFIG_FILESYSTEM_SECTION,
+					subsection, ConfigConstants.CONFIG_KEY_MIN_RACY_THRESHOLD,
+					minRacyThreshold);
+		}
+	}
+
+	/**
+	 * Gets the attributes of the FileStore of {@code dir} bypassing and
+	 * restoring the attributes cached for that FileStore, and records the
+	 * names of the {@code .probe-*} files created in {@code dir} meanwhile.
+	 * Skips the test if the platform's WatchService doesn't report files which
+	 * are deleted right after their creation, like the probe files.
+	 */
+	private static FileStoreAttributes getUncachedFileStoreAttributes(
+			Path dir, List<String> probes) throws Exception {
+		FileStore store = Files.getFileStore(dir);
+		FileStoreAttributes cached = FileStoreAttributes
+				.setCachedAttributes(store, null);
+		try (CreatedFiles created = new CreatedFiles(dir)) {
+			assumeTrue("WatchService doesn't report short-lived files",
+					created.reportsShortLivedFiles());
+			FileStoreAttributes attributes = FileStoreAttributes.get(dir);
+			created.take().stream().filter(n -> n.startsWith(".probe-"))
+					.forEach(probes::add);
+			return attributes;
+		} finally {
+			FileStoreAttributes.setCachedAttributes(store, cached);
+		}
+	}
+
+	/** Records the names of files created in a directory. */
+	private static final class CreatedFiles implements AutoCloseable {
+		private final Path dir;
+
+		private final WatchService watcher;
+
+		CreatedFiles(Path dir) throws IOException {
+			this.dir = dir;
+			watcher = dir.getFileSystem().newWatchService();
+			dir.register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
+		}
+
+		/** Returns the names of the files created since the last call. */
+		List<String> take() throws InterruptedException {
+			List<String> names = new ArrayList<>();
+			WatchKey key = watcher.poll(500, TimeUnit.MILLISECONDS);
+			while (key != null) {
+				for (WatchEvent<?> event : key.pollEvents()) {
+					names.add(String.valueOf(event.context()));
+				}
+				key.reset();
+				key = watcher.poll(500, TimeUnit.MILLISECONDS);
+			}
+			return names;
+		}
+
+		/** Whether a file deleted right after its creation is reported. */
+		boolean reportsShortLivedFiles() throws Exception {
+			Files.delete(Files.createFile(dir.resolve("canary")));
+			return take().contains("canary");
+		}
+
+		@Override
+		public void close() throws IOException {
+			watcher.close();
 		}
 	}
 

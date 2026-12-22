@@ -72,6 +72,15 @@ For details on native git options see also the official [git config documentatio
 | `fetch.useNegotiationTip` | `false` | &#x2705; | When enabled it restricts the client negotiation on unrelated branches i.e. only send haves for the refs that the client is interested in fetching. |
 | `fetch.autogc`            | `true`  | &#x20DE; | Perform an automatic garbage collection after the fetch operation has been completed.                                                               |
 
+## __filesystem__ options
+
+JGit measures the timestamp resolution and the minimal racy interval of each file store once by writing `.probe-*` files and saves the results in the JGit config file (`$XDG_CONFIG_HOME/jgit/config`) in a section `[filesystem "<java.vendor>|<java.version>|<file store name>"]`. Measuring the minimal racy interval takes about 3 seconds. JGit reads these options from the user, system, and JGit config. Values in the file store specific section take precedence. If that section doesn't set `timestampResolution`, JGit uses the values of the `[filesystem]` section without subsection, if it sets `timestampResolution`, and skips the measurement. Short-lived environments like containers or sandboxes can use this to avoid the measurement.
+
+|  option | default | git option | description |
+|---------|---------|------------|-------------|
+| `filesystem.timestampResolution` | measured | &#x20DE; | Timestamp resolution of the file store, e.g. `10 milliseconds`. |
+| `filesystem.minRacyThreshold` | measured, or `0` if `filesystem.timestampResolution` is set | &#x20DE; | Minimal interval after a file modification during which JGit can't rely on the file's last modified timestamp to detect further modifications, e.g. `2 milliseconds`. Ignored unless `filesystem.timestampResolution` is set in the same section. |
+
 ## __gc__ options
 
 |  option | default | git option | description |
