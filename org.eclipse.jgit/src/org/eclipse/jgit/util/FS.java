@@ -472,6 +472,25 @@ public abstract class FS {
 			return FALLBACK_FILESTORE_ATTRIBUTES;
 		}
 
+		/**
+		 * Replace the cached attributes of a FileStore; used by tests.
+		 *
+		 * @param s
+		 *            the FileStore
+		 * @param attributes
+		 *            attributes to cache for {@code s}, or {@code null} to
+		 *            remove the cached attributes of {@code s}
+		 * @return the previously cached attributes of {@code s}, or
+		 *         {@code null} if there were none
+		 */
+		static FileStoreAttributes setCachedAttributes(FileStore s,
+				@Nullable FileStoreAttributes attributes) {
+			if (attributes == null) {
+				return attributeCache.remove(s);
+			}
+			return attributeCache.put(s, attributes);
+		}
+
 		private static void cancel(
 				CompletableFuture<Optional<FileStoreAttributes>> f) {
 			if (f != null) {
@@ -703,15 +722,22 @@ public abstract class FS {
 				LOG.error(JGitText.get().readFileStoreAttributesFailed, e);
 				return Optional.empty();
 			}
-			String key = getConfigKey(s);
-			Duration resolution = Duration.ofNanos(userConfig.getTimeUnit(
+			// Settings for this particular FileStore take precedence over the
+			// defaults in the [filesystem] section without subsection.
+			return readFromConfig(userConfig, getConfigKey(s))
+					.or(() -> readFromConfig(userConfig, null));
+		}
+
+		private static Optional<FileStoreAttributes> readFromConfig(
+				Config config, @Nullable String key) {
+			Duration resolution = Duration.ofNanos(config.getTimeUnit(
 					ConfigConstants.CONFIG_FILESYSTEM_SECTION, key,
 					ConfigConstants.CONFIG_KEY_TIMESTAMP_RESOLUTION,
 					UNDEFINED_DURATION.toNanos(), TimeUnit.NANOSECONDS));
 			if (UNDEFINED_DURATION.equals(resolution)) {
 				return Optional.empty();
 			}
-			Duration minRacyThreshold = Duration.ofNanos(userConfig.getTimeUnit(
+			Duration minRacyThreshold = Duration.ofNanos(config.getTimeUnit(
 					ConfigConstants.CONFIG_FILESYSTEM_SECTION, key,
 					ConfigConstants.CONFIG_KEY_MIN_RACY_THRESHOLD,
 					UNDEFINED_DURATION.toNanos(), TimeUnit.NANOSECONDS));
@@ -787,7 +813,7 @@ public abstract class FS {
 			}
 		}
 
-		private static String getConfigKey(FileStore s) {
+		static String getConfigKey(FileStore s) {
 			String storeKey;
 			if (SystemReader.getInstance().isWindows()) {
 				Object attribute = null;

@@ -20,13 +20,19 @@ import static org.junit.Assume.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -40,7 +46,10 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jgit.errors.CommandFailedException;
 import org.eclipse.jgit.junit.MockSystemReader;
 import org.eclipse.jgit.junit.RepositoryTestCase;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.RepositoryCache;
+import org.eclipse.jgit.lib.StoredConfig;
+import org.eclipse.jgit.util.FS.FileStoreAttributes;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
@@ -246,6 +255,109 @@ public class FSTest {
 					Files.delete(f);
 				}
 			}
+		}
+	}
+
+	@Test
+	public void testFileStoreAttributesFromDefaultConfig() throws Exception {
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		Instant start = Instant.now();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		Duration elapsed = Duration.between(start, Instant.now());
+		assertEquals(Duration.ofMillis(7),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ofMillis(3), attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+		assertTrue("took " + elapsed,
+				elapsed.compareTo(Duration.ofSeconds(3)) < 0);
+	}
+
+	@Test
+	public void testFileStoreAttributesFromConfigPreferFileStoreSection()
+			throws Exception {
+		String key = FileStoreAttributes
+				.getConfigKey(Files.getFileStore(trash.toPath()));
+		setFileStoreAttributes(key, "5 milliseconds", "1 milliseconds");
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertEquals(Duration.ofMillis(5),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ofMillis(1), attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+	}
+
+	@Test
+	public void testFileStoreAttributesFromConfigDontMixSections()
+			throws Exception {
+		String key = FileStoreAttributes
+				.getConfigKey(Files.getFileStore(trash.toPath()));
+		setFileStoreAttributes(key, "5 milliseconds", null);
+		setFileStoreAttributes(null, "7 milliseconds", "3 milliseconds");
+		List<String> probes = new ArrayList<>();
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), probes);
+		assertEquals(Duration.ofMillis(5),
+				attributes.getFsTimestampResolution());
+		assertEquals(Duration.ZERO, attributes.getMinimalRacyInterval());
+		assertEquals(List.of(), probes);
+	}
+
+	@Test
+	public void testFileStoreAttributesMeasuredWithoutTimestampResolution()
+			throws Exception {
+		setFileStoreAttributes(null, null, "10 seconds");
+		FileStoreAttributes attributes = getUncachedFileStoreAttributes(
+				trash.toPath(), new ArrayList<>());
+		assertTrue(attributes.getFsTimestampResolution().toNanos() > 0);
+		assertTrue(attributes.getMinimalRacyInterval()
+				.compareTo(Duration.ofSeconds(10)) < 0);
+	}
+
+	private static void setFileStoreAttributes(String subsection,
+			String timestampResolution, String minRacyThreshold)
+			throws Exception {
+		StoredConfig config = SystemReader.getInstance().getUserConfig();
+		if (timestampResolution != null) {
+			config.setString(ConfigConstants.CONFIG_FILESYSTEM_SECTION,
+					subsection, ConfigConstants.CONFIG_KEY_TIMESTAMP_RESOLUTION,
+					timestampResolution);
+		}
+		if (minRacyThreshold != null) {
+			config.setString(ConfigConstants.CONFIG_FILESYSTEM_SECTION,
+					subsection, ConfigConstants.CONFIG_KEY_MIN_RACY_THRESHOLD,
+					minRacyThreshold);
+		}
+	}
+
+	/**
+	 * Gets the attributes of the FileStore of {@code dir} bypassing and
+	 * restoring the attributes cached for that FileStore, and records the
+	 * names of the {@code .probe-*} files created in {@code dir} meanwhile.
+	 */
+	private static FileStoreAttributes getUncachedFileStoreAttributes(
+			Path dir, List<String> probes) throws Exception {
+		FileStore store = Files.getFileStore(dir);
+		FileStoreAttributes cached = FileStoreAttributes
+				.setCachedAttributes(store, null);
+		try (WatchService watcher = dir.getFileSystem().newWatchService()) {
+			dir.register(watcher, StandardWatchEventKinds.ENTRY_CREATE);
+			FileStoreAttributes attributes = FileStoreAttributes.get(dir);
+			WatchKey key = watcher.poll(500, TimeUnit.MILLISECONDS);
+			if (key != null) {
+				for (WatchEvent<?> event : key.pollEvents()) {
+					String name = String.valueOf(event.context());
+					if (name.startsWith(".probe-")) {
+						probes.add(name);
+					}
+				}
+			}
+			return attributes;
+		} finally {
+			FileStoreAttributes.setCachedAttributes(store, cached);
 		}
 	}
 
