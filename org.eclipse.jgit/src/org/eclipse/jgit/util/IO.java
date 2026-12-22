@@ -89,7 +89,9 @@ public class IO {
 			throws FileNotFoundException, IOException {
 		try (SilentFileInputStream in = new SilentFileInputStream(path)) {
 			byte[] buf = in.readNBytes(max);
-			if (in.read() != -1) {
+			// Fewer than max bytes means readNBytes hit EOF: the file fits.
+			// Probing then could see bytes appended in the meantime.
+			if (buf.length == max && in.read() != -1) {
 				throw new IOException(MessageFormat.format(
 						JGitText.get().fileIsTooLarge, path));
 			}
