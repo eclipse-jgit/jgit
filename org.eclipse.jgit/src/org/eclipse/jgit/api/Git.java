@@ -812,6 +812,18 @@ public class Git implements AutoCloseable {
 	}
 
 	/**
+	 * Return a command to list the worktrees of the repository.
+	 *
+	 * @return a {@link org.eclipse.jgit.api.WorktreeListCommand}
+	 * @see <a href="https://git-scm.com/docs/git-worktree">Git documentation
+	 *      about worktree</a>
+	 * @since 8.1
+	 */
+	public WorktreeListCommand worktreeList() {
+		return new WorktreeListCommand(repo);
+	}
+
+	/**
 	 * Get repository
 	 *
 	 * @return the git repository this class is interacting with; see
