@@ -243,7 +243,8 @@ public class RefDirectory extends RefDatabase {
 			name = name.substring(R_REFS.length());
 			return new File(logsRefsDir, name);
 		}
-		return new File(logsDir, name);
+		// HEAD and the other pseudo-refs belong to the worktree, like in C Git
+		return new File(new File(gitDir, LOGS), name);
 	}
 
 	/**
@@ -1442,12 +1443,8 @@ public class RefDirectory extends RefDatabase {
 			name = name.substring(R_REFS.length());
 			return new File(refsDir, name);
 		}
-		// HEAD needs to get resolved from git dir as resolving it from common dir
-		// would always lead back to current default branch
-		if (name.equals(HEAD)) {
-			return new File(gitDir, name);
-		}
-		return new File(gitCommonDir, name);
+		// HEAD and the other pseudo-refs belong to the worktree, like in C Git
+		return new File(gitDir, name);
 	}
 
 	static int levelsIn(String name) {
