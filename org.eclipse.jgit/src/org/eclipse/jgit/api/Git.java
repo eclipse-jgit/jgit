@@ -836,6 +836,37 @@ public class Git implements AutoCloseable {
 	}
 
 	/**
+	 * Return a command to lock a linked worktree.
+	 *
+	 * @return a {@link org.eclipse.jgit.api.WorktreeLockCommand}
+	 * @since 8.1
+	 */
+	public WorktreeLockCommand worktreeLock() {
+		return new WorktreeLockCommand(repo);
+	}
+
+	/**
+	 * Return a command to unlock a linked worktree.
+	 *
+	 * @return a {@link org.eclipse.jgit.api.WorktreeUnlockCommand}
+	 * @since 8.1
+	 */
+	public WorktreeUnlockCommand worktreeUnlock() {
+		return new WorktreeUnlockCommand(repo);
+	}
+
+	/**
+	 * Return a command to prune the administrative files of deleted
+	 * worktrees.
+	 *
+	 * @return a {@link org.eclipse.jgit.api.WorktreePruneCommand}
+	 * @since 8.1
+	 */
+	public WorktreePruneCommand worktreePrune() {
+		return new WorktreePruneCommand(repo);
+	}
+
+	/**
 	 * Get repository
 	 *
 	 * @return the git repository this class is interacting with; see
