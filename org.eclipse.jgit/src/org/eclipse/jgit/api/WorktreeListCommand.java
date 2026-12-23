@@ -175,4 +175,31 @@ public class WorktreeListCommand extends GitCommand<List<Worktree>> {
 		}
 		return ObjectId.isId(head) ? ObjectId.fromString(head) : null;
 	}
+
+	/**
+	 * Find the worktree that has a branch checked out.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @param branch
+	 *            full name of the branch
+	 * @param excludeCurrent
+	 *            whether to ignore the worktree of {@code repo}
+	 * @return the worktree, or {@code null} if none has the branch checked out
+	 * @throws IOException
+	 *             if the worktrees cannot be read
+	 */
+	@Nullable
+	static Worktree findWorktreeWithBranch(Repository repo, String branch,
+			boolean excludeCurrent) throws IOException {
+		File current = repo.getDirectory().getCanonicalFile();
+		for (Worktree wt : list(repo, null)) {
+			if (branch.equals(wt.getBranch()) && !wt.isBare()
+					&& !(excludeCurrent && wt.getGitDir().getCanonicalFile()
+							.equals(current))) {
+				return wt;
+			}
+		}
+		return null;
+	}
 }
