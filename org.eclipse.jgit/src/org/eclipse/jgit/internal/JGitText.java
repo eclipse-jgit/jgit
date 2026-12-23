@@ -141,6 +141,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String cannotListObjectsPath;
 	/***/ public String cannotListPackPath;
 	/***/ public String cannotListRefs;
+	/***/ public String cannotListWorktrees;
 	/***/ public String cannotLock;
 	/***/ public String cannotLockPackIn;
 	/***/ public String cannotMatchOnEmptyString;

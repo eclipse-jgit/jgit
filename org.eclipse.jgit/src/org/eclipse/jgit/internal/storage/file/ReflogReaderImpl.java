@@ -44,6 +44,14 @@ class ReflogReaderImpl implements ReflogReader {
 		logName = new File(logBaseDir, Constants.L_LOGS + refname);
 	}
 
+	/**
+	 * @param logFile
+	 *            the reflog file to read
+	 */
+	ReflogReaderImpl(File logFile) {
+		logName = logFile;
+	}
+
 	@Override
 	public ReflogEntry getLastEntry() throws IOException {
 		return getReverseEntry(0);
