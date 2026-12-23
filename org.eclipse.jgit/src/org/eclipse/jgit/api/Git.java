@@ -824,6 +824,18 @@ public class Git implements AutoCloseable {
 	}
 
 	/**
+	 * Return a command to add a linked worktree to the repository.
+	 *
+	 * @return a {@link org.eclipse.jgit.api.WorktreeAddCommand}
+	 * @see <a href="https://git-scm.com/docs/git-worktree">Git documentation
+	 *      about worktree</a>
+	 * @since 8.1
+	 */
+	public WorktreeAddCommand worktreeAdd() {
+		return new WorktreeAddCommand(repo);
+	}
+
+	/**
 	 * Get repository
 	 *
 	 * @return the git repository this class is interacting with; see
