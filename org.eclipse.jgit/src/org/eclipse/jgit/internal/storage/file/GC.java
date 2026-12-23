@@ -10,6 +10,7 @@
  */
 package org.eclipse.jgit.internal.storage.file;
 
+import static org.eclipse.jgit.internal.storage.file.RefDirectory.SYMREF;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.BITMAP_INDEX;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.COMMIT_GRAPH;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.INDEX;
@@ -17,6 +18,7 @@ import static org.eclipse.jgit.internal.storage.pack.PackExt.KEEP;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.OBJECT_SIZE_INDEX;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.PACK;
 import static org.eclipse.jgit.internal.storage.pack.PackExt.REVERSE_INDEX;
+import static org.eclipse.jgit.lib.Constants.HEAD;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -65,8 +67,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jgit.annotations.NonNull;
+import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.api.PackRefsCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheIterator;
 import org.eclipse.jgit.errors.CancelledException;
 import org.eclipse.jgit.errors.CorruptObjectException;
@@ -87,6 +91,7 @@ import org.eclipse.jgit.lib.GcConfig;
 import org.eclipse.jgit.lib.GcConfig.PackRefsMode;
 import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectIdRef;
 import org.eclipse.jgit.lib.ObjectIdSet;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ObjectReader;
@@ -1180,7 +1185,10 @@ public class GC {
 	 *             if an IO error occurred
 	 */
 	private Set<ObjectId> listRefLogObjects(Ref ref, Instant minTime) throws IOException {
-		ReflogReader reflogReader = repo.getRefDatabase().getReflogReader(ref);
+		ReflogReader reflogReader = ref instanceof WorktreeHeadRef
+				? new ReflogReaderImpl(
+						((WorktreeHeadRef) ref).worktree.headLog())
+				: repo.getRefDatabase().getReflogReader(ref);
 		List<ReflogEntry> rlEntries = reflogReader
 				.getReverseEntries();
 		if (rlEntries == null || rlEntries.isEmpty())
@@ -1208,6 +1216,9 @@ public class GC {
 	 * such references are ORIG_HEAD, MERGE_HEAD, FETCH_HEAD and
 	 * CHERRY_PICK_HEAD.
 	 *
+	 * The HEADs of the other worktrees of the repository are returned as well,
+	 * so that their commits and reflogs are kept.
+	 *
 	 * @return a collection of refs pointing to live objects.
 	 * @throws IOException
 	 *             if an IO error occurred
@@ -1216,24 +1227,88 @@ public class GC {
 		RefDatabase refdb = repo.getRefDatabase();
 		Collection<Ref> refs = refdb.getRefs();
 		List<Ref> addl = refdb.getAdditionalRefs();
-		if (!addl.isEmpty()) {
-			List<Ref> all = new ArrayList<>(refs.size() + addl.size());
-			all.addAll(refs);
-			// add additional refs which start with refs/
-			for (Ref r : addl) {
-				checkCancelled();
-				if (r.getName().startsWith(Constants.R_REFS)) {
-					all.add(r);
-				}
-			}
-			return all;
+		List<OtherWorktree> worktrees = getOtherWorktrees();
+		if (addl.isEmpty() && worktrees.isEmpty()) {
+			return refs;
 		}
-		return refs;
+		List<Ref> all = new ArrayList<>(
+				refs.size() + addl.size() + worktrees.size());
+		all.addAll(refs);
+		// add additional refs which start with refs/
+		for (Ref r : addl) {
+			checkCancelled();
+			if (r.getName().startsWith(Constants.R_REFS)) {
+				all.add(r);
+			}
+		}
+		for (OtherWorktree wt : worktrees) {
+			if (wt.head() != null) {
+				all.add(new WorktreeHeadRef(wt));
+			}
+		}
+		return all;
 	}
 
 	/**
-	 * Return a list of those objects in the index which differ from whats in
-	 * HEAD
+	 * Get the worktrees of the repository other than the one this repository
+	 * instance works on.
+	 *
+	 * @return the other worktrees, with their resolved HEAD
+	 * @throws IOException
+	 *             if a HEAD cannot be read
+	 */
+	private List<OtherWorktree> getOtherWorktrees() throws IOException {
+		File current = repo.getDirectory().getCanonicalFile();
+		File commonDir = repo.getCommonDirectory();
+		List<OtherWorktree> result = new ArrayList<>();
+		for (File gitDir : Worktrees.gitDirs(commonDir)) {
+			if (gitDir.getCanonicalFile().equals(current)) {
+				continue;
+			}
+			String name = gitDir == commonDir ? "main-worktree/" + HEAD //$NON-NLS-1$
+					: Worktrees.WORKTREES + '/' + gitDir.getName() + '/' + HEAD;
+			result.add(new OtherWorktree(name, gitDir, readHead(gitDir)));
+		}
+		return result;
+	}
+
+	@Nullable
+	private ObjectId readHead(File gitDir) throws IOException {
+		String head = Worktrees.readHead(gitDir);
+		if (head == null) {
+			return null;
+		}
+		if (head.startsWith(SYMREF)) {
+			Ref target = repo.exactRef(head.substring(SYMREF.length()).trim());
+			return target != null ? target.getObjectId() : null;
+		}
+		return ObjectId.isId(head) ? ObjectId.fromString(head) : null;
+	}
+
+	private record OtherWorktree(String name, File gitDir,
+			@Nullable ObjectId head) {
+		File headLog() {
+			return new File(gitDir, Constants.L_LOGS + HEAD);
+		}
+
+		File index() {
+			return new File(gitDir, "index"); //$NON-NLS-1$
+		}
+	}
+
+	/** HEAD of another worktree, named like C Git names it in fsck output. */
+	private static class WorktreeHeadRef extends ObjectIdRef.Unpeeled {
+		final OtherWorktree worktree;
+
+		WorktreeHeadRef(OtherWorktree worktree) {
+			super(Storage.LOOSE, worktree.name(), worktree.head());
+			this.worktree = worktree;
+		}
+	}
+
+	/**
+	 * Return a list of those objects in the index of any worktree which differ
+	 * from what is in the HEAD of that worktree
 	 *
 	 * @return a set of ObjectIds of changed objects in the index
 	 * @throws IOException
@@ -1245,12 +1320,26 @@ public class GC {
 	 */
 	private Set<ObjectId> listNonHEADIndexObjects()
 			throws CorruptObjectException, IOException {
-		if (repo.isBare()) {
-			return Collections.emptySet();
+		Set<ObjectId> ret = new HashSet<>();
+		if (!repo.isBare()) {
+			addNonHEADIndexObjects(repo.readDirCache(),
+					repo.resolve(Constants.HEAD), repo.getIndexFile(), ret);
 		}
+		for (OtherWorktree wt : getOtherWorktrees()) {
+			File index = wt.index();
+			if (index.isFile()) {
+				addNonHEADIndexObjects(DirCache.read(index, repo.getFS()),
+						wt.head(), index, ret);
+			}
+		}
+		return ret;
+	}
+
+	private void addNonHEADIndexObjects(DirCache dirCache,
+			@Nullable ObjectId headID, File indexFile, Set<ObjectId> ret)
+			throws CorruptObjectException, IOException {
 		try (TreeWalk treeWalk = new TreeWalk(repo)) {
-			treeWalk.addTree(new DirCacheIterator(repo.readDirCache()));
-			ObjectId headID = repo.resolve(Constants.HEAD);
+			treeWalk.addTree(new DirCacheIterator(dirCache));
 			if (headID != null) {
 				try (RevWalk revWalk = new RevWalk(repo)) {
 					treeWalk.addTree(revWalk.parseTree(headID));
@@ -1259,7 +1348,6 @@ public class GC {
 
 			treeWalk.setFilter(TreeFilter.ANY_DIFF);
 			treeWalk.setRecursive(true);
-			Set<ObjectId> ret = new HashSet<>();
 
 			while (treeWalk.next()) {
 				checkCancelled();
@@ -1280,10 +1368,9 @@ public class GC {
 									Integer.valueOf(treeWalk.getRawMode(0))),
 							(objectId == null) ? "null" : objectId.name(), //$NON-NLS-1$
 							treeWalk.getPathString(), //
-							repo.getIndexFile()));
+							indexFile));
 				}
 			}
-			return ret;
 		}
 	}
 
