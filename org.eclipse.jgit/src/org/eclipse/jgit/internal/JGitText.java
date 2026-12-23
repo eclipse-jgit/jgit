@@ -959,11 +959,17 @@ public class JGitText extends TranslationBundle {
 	/***/ public String worktreeAlreadyRegistered;
 	/***/ public String worktreeBranchCheckedOut;
 	/***/ public String worktreeBranchNameRequired;
+	/***/ public String worktreeDestinationExists;
 	/***/ public String worktreeDirectoryNotEmpty;
 	/***/ public String worktreeGitdirFileInvalid;
 	/***/ public String worktreeGitdirFileMissing;
 	/***/ public String worktreeGitdirPointsToNonExistentLocation;
+	/***/ public String worktreeHasChanges;
+	/***/ public String worktreeHasSubmodules;
+	/***/ public String worktreeIsCurrent;
 	/***/ public String worktreeIsMain;
+	/***/ public String worktreeLocked;
+	/***/ public String worktreeMissing;
 	/***/ public String worktreeNotFound;
 	/***/ public String worktreeNotLocked;
 	/***/ public String worktreePathRequired;
