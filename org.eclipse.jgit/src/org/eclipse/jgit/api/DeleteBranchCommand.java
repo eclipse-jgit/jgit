@@ -141,6 +141,15 @@ public class DeleteBranchCommand extends GitCommand<List<String>> {
 										.get().cannotDeleteCheckedOutBranch,
 										branchName));
 					}
+					List<Worktree> others = WorktreeListCommand
+							.otherWorktreesWithBranch(repo, fullName);
+					if (!others.isEmpty()) {
+						throw new CannotDeleteCurrentBranchException(
+								MessageFormat.format(JGitText
+										.get().cannotDeleteBranchCheckedOutInWorktree,
+										branchName,
+										others.get(0).getWorkTree()));
+					}
 					RefUpdate update = repo.updateRef(fullName);
 					update.setRefLogMessage("branch deleted", false); //$NON-NLS-1$
 					update.setForceUpdate(true);
