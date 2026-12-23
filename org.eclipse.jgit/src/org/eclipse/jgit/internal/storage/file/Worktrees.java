@@ -72,6 +72,34 @@ public final class Worktrees {
 	}
 
 	/**
+	 * Read the location of the {@code .git} file of a linked worktree from its
+	 * {@code gitdir} file.
+	 *
+	 * @param gitDir
+	 *            git directory of the linked worktree
+	 * @return the {@code .git} file in the worktree, or {@code null} if the
+	 *         {@code gitdir} file is missing or empty
+	 * @throws IOException
+	 *             if the {@code gitdir} file cannot be read
+	 */
+	@Nullable
+	public static File readGitdirFile(File gitDir) throws IOException {
+		File gitdirFile = new File(gitDir, Constants.GITDIR_FILE);
+		if (!gitdirFile.isFile()) {
+			return null;
+		}
+		String path = RawParseUtils.decode(IO.readFully(gitdirFile)).trim();
+		if (path.isEmpty()) {
+			return null;
+		}
+		File dotGit = new File(path);
+		// Git writes a path relative to the git directory with
+		// worktree.useRelativePaths.
+		return dotGit.isAbsolute() ? dotGit
+				: new File(gitDir, path).getCanonicalFile();
+	}
+
+	/**
 	 * Read the HEAD file of a worktree.
 	 *
 	 * @param gitDir
