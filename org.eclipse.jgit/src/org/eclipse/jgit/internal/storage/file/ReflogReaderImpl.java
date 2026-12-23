@@ -10,7 +10,7 @@
 
 package org.eclipse.jgit.internal.storage.file;
 
-import static org.eclipse.jgit.lib.Constants.HEAD;
+import static org.eclipse.jgit.lib.Constants.R_REFS;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -39,8 +39,8 @@ class ReflogReaderImpl implements ReflogReader {
 	 *            {@code Ref} name
 	 */
 	ReflogReaderImpl(Repository db, String refname) {
-		File logBaseDir = refname.equals(HEAD) ? db.getDirectory()
-				: db.getCommonDirectory();
+		File logBaseDir = refname.startsWith(R_REFS) ? db.getCommonDirectory()
+				: db.getDirectory();
 		logName = new File(logBaseDir, Constants.L_LOGS + refname);
 	}
 
