@@ -127,6 +127,7 @@ public class JGitText extends TranslationBundle {
 	/***/ public String cannotCreateHEAD;
 	/***/ public String cannotCreateIndexfile;
 	/***/ public String cannotCreateTempDir;
+	/***/ public String cannotDeleteBranchCheckedOutInWorktree;
 	/***/ public String cannotDeleteCheckedOutBranch;
 	/***/ public String cannotDeleteFile;
 	/***/ public String cannotDeleteObjectsPath;

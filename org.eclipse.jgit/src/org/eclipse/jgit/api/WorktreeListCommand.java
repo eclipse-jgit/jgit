@@ -14,9 +14,11 @@ import java.io.IOException;
 import java.text.MessageFormat;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.eclipse.jgit.annotations.Nullable;
+import org.eclipse.jgit.api.errors.BranchCheckedOutException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.WorktreeException;
@@ -203,6 +205,58 @@ public class WorktreeListCommand extends GitCommand<List<Worktree>> {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Find the other worktrees that have a branch checked out.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @param branch
+	 *            full name of the branch
+	 * @return the worktrees other than the one of {@code repo}
+	 * @throws IOException
+	 *             if the worktrees cannot be read
+	 */
+	static List<Worktree> otherWorktreesWithBranch(Repository repo,
+			String branch) throws IOException {
+		File gitDir = repo.getDirectory();
+		if (gitDir == null || (gitDir.equals(repo.getCommonDirectory())
+				&& !new File(gitDir, Worktrees.WORKTREES).isDirectory())) {
+			return Collections.emptyList();
+		}
+		File current = gitDir.getCanonicalFile();
+		List<Worktree> result = new ArrayList<>();
+		for (Worktree wt : list(repo, null)) {
+			if (branch.equals(wt.getBranch()) && !wt.isBare()
+					&& !wt.getGitDir().getCanonicalFile().equals(current)) {
+				result.add(wt);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Throw if another worktree has a branch checked out.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @param branch
+	 *            full name of the branch
+	 * @throws BranchCheckedOutException
+	 *             if another worktree has the branch checked out
+	 * @throws IOException
+	 *             if the worktrees cannot be read
+	 */
+	static void checkNotCheckedOutElsewhere(Repository repo, String branch)
+			throws BranchCheckedOutException, IOException {
+		List<Worktree> others = otherWorktreesWithBranch(repo, branch);
+		if (!others.isEmpty()) {
+			File workTree = others.get(0).getWorkTree();
+			throw new BranchCheckedOutException(MessageFormat.format(
+					JGitText.get().worktreeBranchCheckedOut, branch, workTree),
+					branch, workTree);
+		}
 	}
 
 	/**
