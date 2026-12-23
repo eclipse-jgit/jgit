@@ -11,6 +11,7 @@ package org.eclipse.jgit.api;
 
 import java.io.File;
 import java.io.IOException;
+import java.text.MessageFormat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.List;
 import org.eclipse.jgit.annotations.Nullable;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.api.errors.WorktreeException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.internal.storage.file.Worktrees;
 import org.eclipse.jgit.lib.Constants;
@@ -201,5 +203,37 @@ public class WorktreeListCommand extends GitCommand<List<Worktree>> {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Find a linked worktree by its working directory.
+	 *
+	 * @param repo
+	 *            the repository
+	 * @param path
+	 *            the working directory of the worktree
+	 * @return the worktree
+	 * @throws WorktreeException
+	 *             if {@code path} is the main worktree or not a worktree of the
+	 *             repository
+	 * @throws IOException
+	 *             if the worktrees cannot be read
+	 */
+	static Worktree findLinked(Repository repo, File path)
+			throws WorktreeException, IOException {
+		File canonical = path.getCanonicalFile();
+		for (Worktree wt : list(repo, null)) {
+			File workTree = wt.getWorkTree();
+			if (workTree != null
+					&& workTree.getCanonicalFile().equals(canonical)) {
+				if (wt.isMain()) {
+					throw new WorktreeException(MessageFormat
+							.format(JGitText.get().worktreeIsMain, path));
+				}
+				return wt;
+			}
+		}
+		throw new WorktreeException(
+				MessageFormat.format(JGitText.get().worktreeNotFound, path));
 	}
 }
