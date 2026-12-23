@@ -13,6 +13,7 @@ package org.eclipse.jgit.api;
 import java.io.IOException;
 import java.text.MessageFormat;
 import java.util.Arrays;
+import java.util.List;
 
 import org.eclipse.jgit.api.errors.DetachedHeadException;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -27,6 +28,7 @@ import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefRename;
+import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.RefUpdate.Result;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
@@ -121,6 +123,8 @@ public class RenameBranchCommand extends GitCommand<Ref> {
 				throw new RefAlreadyExistsException(MessageFormat
 						.format(JGitText.get().refAlreadyExists1, fullNewName));
 			}
+			List<Worktree> otherWorktrees = WorktreeListCommand
+					.otherWorktreesWithBranch(repo, fullOldName);
 			RefRename rename = repo.renameRef(fullOldName, fullNewName);
 			Result renameResult = rename.rename();
 
@@ -130,6 +134,14 @@ public class RenameBranchCommand extends GitCommand<Ref> {
 				throw new JGitInternalException(MessageFormat.format(JGitText
 						.get().renameBranchUnexpectedResult, renameResult
 						.name()));
+			}
+			for (Worktree wt : otherWorktrees) {
+				try (Repository wtRepo = wt.openRepository()) {
+					RefUpdate u = wtRepo.updateRef(Constants.HEAD);
+					u.setRefLogMessage("Branch: renamed " + fullOldName //$NON-NLS-1$
+							+ " to " + fullNewName, false); //$NON-NLS-1$
+					u.link(fullNewName);
+				}
 			}
 			if (fullNewName.startsWith(Constants.R_HEADS)) {
 				String shortOldName = fullOldName.substring(Constants.R_HEADS

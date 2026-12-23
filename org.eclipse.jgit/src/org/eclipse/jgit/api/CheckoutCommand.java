@@ -135,6 +135,8 @@ public class CheckoutCommand extends GitCommand<Ref> {
 
 	private boolean createBranch = false;
 
+	private boolean ignoreOtherWorktrees;
+
 	private boolean orphan = false;
 
 	private CreateBranchCommand.SetupUpstreamMode upstreamMode;
@@ -191,6 +193,15 @@ public class CheckoutCommand extends GitCommand<Ref> {
 					if (upstreamMode != null)
 						command.setUpstreamMode(upstreamMode);
 					command.call();
+				}
+			}
+
+			if (!ignoreOtherWorktrees && !orphan) {
+				Ref target = repo.findRef(name);
+				if (target != null
+						&& target.getName().startsWith(Constants.R_HEADS)) {
+					WorktreeListCommand.checkNotCheckedOutElsewhere(repo,
+							target.getName());
 				}
 			}
 
@@ -638,6 +649,20 @@ public class CheckoutCommand extends GitCommand<Ref> {
 	public CheckoutCommand setOrphan(boolean orphan) {
 		checkCallable();
 		this.orphan = orphan;
+		return this;
+	}
+
+	/**
+	 * Check out a branch even if another worktree has it checked out.
+	 *
+	 * @param ignore
+	 *            whether to ignore other worktrees, {@code false} by default
+	 * @return {@code this}
+	 * @since 8.1
+	 */
+	public CheckoutCommand setIgnoreOtherWorktrees(boolean ignore) {
+		checkCallable();
+		this.ignoreOtherWorktrees = ignore;
 		return this;
 	}
 
