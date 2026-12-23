@@ -11,6 +11,7 @@
 
 package org.eclipse.jgit.lib;
 
+import static org.eclipse.jgit.lib.Constants.DOT_GIT;
 import static org.eclipse.jgit.lib.Constants.DOT_GIT_MODULES;
 import static org.eclipse.jgit.lib.Constants.OBJECT_ID_LENGTH;
 import static org.eclipse.jgit.lib.Constants.OBJECT_ID_STRING_LENGTH;
@@ -106,6 +107,9 @@ public class ObjectChecker {
 
 	/** Header "tagger " */
 	public static final byte[] tagger = Constants.encodeASCII("tagger "); //$NON-NLS-1$
+
+	/** Path ".git" */
+	private static final byte[] dotGit = Constants.encodeASCII(DOT_GIT);
 
 	/** Path ".gitmodules" */
 	private static final byte[] dotGitmodules = Constants.encodeASCII(DOT_GIT_MODULES);
@@ -981,8 +985,7 @@ public class ObjectChecker {
 
 	private boolean isMacHFSGit(byte[] raw, int ptr, int end,
 			@Nullable AnyObjectId id) throws CorruptObjectException {
-		byte[] git = new byte[] { '.', 'g', 'i', 't' };
-		return isMacHFSPath(raw, ptr, end, git, id);
+		return isMacHFSPath(raw, ptr, end, dotGit, id);
 	}
 
 	private boolean isMacHFSGitmodules(byte[] raw, int ptr, int end,
