@@ -11,6 +11,7 @@
 package org.eclipse.jgit.internal.storage.commitgraph;
 
 import org.eclipse.jgit.lib.AnyObjectId;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 
 /**
@@ -26,11 +27,43 @@ class CommitGraphV1 implements CommitGraph {
 
 	private final GraphChangedPathFilterData cpfData;
 
+	private final int baseGraphCount;
+
+	private final byte[] baseGraphs;
+
 	CommitGraphV1(GraphObjectIndex index, GraphCommitData commitData,
 			GraphChangedPathFilterData cpfData) {
+		this(index, commitData, cpfData, 0, null);
+	}
+
+	CommitGraphV1(GraphObjectIndex index, GraphCommitData commitData,
+			GraphChangedPathFilterData cpfData, int baseGraphCount,
+			byte[] baseGraphs) {
 		this.idx = index;
 		this.commitData = commitData;
 		this.cpfData = cpfData;
+		this.baseGraphCount = baseGraphCount;
+		this.baseGraphs = baseGraphs;
+	}
+
+	/**
+	 * Get the number of commit-graph files this file builds on in a chain.
+	 *
+	 * @return the number of base graphs, 0 for a standalone file
+	 */
+	int getBaseGraphCount() {
+		return baseGraphCount;
+	}
+
+	/**
+	 * Get the checksum of a base graph, base-most first.
+	 *
+	 * @param i
+	 *            index of the base graph
+	 * @return checksum of the base graph, which also names its file
+	 */
+	ObjectId getBaseGraphId(int i) {
+		return ObjectId.fromRaw(baseGraphs, i * Constants.OBJECT_ID_LENGTH);
 	}
 
 	@Override
