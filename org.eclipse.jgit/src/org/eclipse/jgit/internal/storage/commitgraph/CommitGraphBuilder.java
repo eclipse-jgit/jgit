@@ -10,6 +10,7 @@
 
 package org.eclipse.jgit.internal.storage.commitgraph;
 
+import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BASE_GRAPHS_LIST;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BLOOM_FILTER_DATA;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BLOOM_FILTER_INDEX;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_COMMIT_DATA;
@@ -40,6 +41,10 @@ class CommitGraphBuilder {
 	private byte[] bloomFilterIndex;
 
 	private byte[] bloomFilterData;
+
+	private int baseGraphCount;
+
+	private byte[] baseGraphs;
 
 	/**
 	 * Create builder
@@ -96,7 +101,19 @@ class CommitGraphBuilder {
 		return this;
 	}
 
-	CommitGraph build() throws CommitGraphFormatException {
+	CommitGraphBuilder setBaseGraphCount(int count) {
+		baseGraphCount = count;
+		return this;
+	}
+
+	CommitGraphBuilder addBaseGraphs(byte[] buffer)
+			throws CommitGraphFormatException {
+		assertChunkNotSeenYet(baseGraphs, CHUNK_ID_BASE_GRAPHS_LIST);
+		baseGraphs = buffer;
+		return this;
+	}
+
+	CommitGraphV1 build() throws CommitGraphFormatException {
 		assertChunkNotNull(oidFanout, CHUNK_ID_OID_FANOUT);
 		assertChunkNotNull(oidLookup, CHUNK_ID_OID_LOOKUP);
 		assertChunkNotNull(commitData, CHUNK_ID_COMMIT_DATA);
@@ -107,7 +124,15 @@ class CommitGraphBuilder {
 				commitData, extraList);
 		GraphChangedPathFilterData cpfData = new GraphChangedPathFilterData(
 				bloomFilterIndex, bloomFilterData);
-		return new CommitGraphV1(index, commitDataChunk, cpfData);
+		if (baseGraphCount > 0) {
+			assertChunkNotNull(baseGraphs, CHUNK_ID_BASE_GRAPHS_LIST);
+			if (baseGraphs.length != baseGraphCount * hashLength) {
+				throw new CommitGraphFormatException(
+						JGitText.get().commitGraphBaseGraphsInvalid);
+			}
+		}
+		return new CommitGraphV1(index, commitDataChunk, cpfData,
+				baseGraphCount, baseGraphs);
 	}
 
 	private void assertChunkNotNull(Object object, int chunkId)

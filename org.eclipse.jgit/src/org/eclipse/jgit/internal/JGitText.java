@@ -193,6 +193,9 @@ public class JGitText extends TranslationBundle {
 	/***/ public String commandClosedStderrButDidntExit;
 	/***/ public String commandRejectedByHook;
 	/***/ public String commandWasCalledInTheWrongState;
+	/***/ public String commitGraphBaseGraphsInvalid;
+	/***/ public String commitGraphChainInvalid;
+	/***/ public String commitGraphChainLayerIgnored;
 	/***/ public String commitGraphChunkNeeded;
 	/***/ public String commitGraphChunkRepeated;
 	/***/ public String commitGraphChunkUnknown;
