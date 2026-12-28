@@ -568,9 +568,8 @@ public abstract class Repository implements AutoCloseable {
 						if (pnum != 0) {
 							RevCommit commit = (RevCommit) rev;
 							if (pnum > commit.getParentCount())
-								rev = null;
-							else
-								rev = commit.getParent(pnum - 1);
+								return null;
+							rev = commit.getParent(pnum - 1);
 						}
 						i = j - 1;
 						done = j;
@@ -608,9 +607,8 @@ public abstract class Repository implements AutoCloseable {
 						if (rev instanceof RevCommit) {
 							RevCommit commit = ((RevCommit) rev);
 							if (commit.getParentCount() == 0)
-								rev = null;
-							else
-								rev = commit.getParent(0);
+								return null;
+							rev = commit.getParent(0);
 						} else
 							throw new IncorrectObjectTypeException(rev,
 									Constants.TYPE_COMMIT);
@@ -620,9 +618,8 @@ public abstract class Repository implements AutoCloseable {
 					if (rev instanceof RevCommit) {
 						RevCommit commit = ((RevCommit) rev);
 						if (commit.getParentCount() == 0)
-							rev = null;
-						else
-							rev = commit.getParent(0);
+							return null;
+						rev = commit.getParent(0);
 					} else
 						throw new IncorrectObjectTypeException(rev,
 								Constants.TYPE_COMMIT);
@@ -668,8 +665,7 @@ public abstract class Repository implements AutoCloseable {
 				while (dist > 0) {
 					RevCommit commit = (RevCommit) rev;
 					if (commit.getParentCount() == 0) {
-						rev = null;
-						break;
+						return null;
 					}
 					commit = commit.getParent(0);
 					rw.parseHeaders(commit);
