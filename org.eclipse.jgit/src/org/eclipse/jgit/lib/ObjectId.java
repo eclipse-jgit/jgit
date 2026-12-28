@@ -63,7 +63,11 @@ public class ObjectId extends AnyObjectId implements Serializable {
 			return false;
 		try {
 			for (int i = 0; i < Constants.OBJECT_ID_STRING_LENGTH; i++) {
-				RawParseUtils.parseHexInt4((byte) id.charAt(i));
+				char c = id.charAt(i);
+				if (c > 0x7f) {
+					return false;
+				}
+				RawParseUtils.parseHexInt4((byte) c);
 			}
 			return true;
 		} catch (ArrayIndexOutOfBoundsException e) {

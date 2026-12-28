@@ -374,6 +374,10 @@ public class AbbreviatedObjectIdTest {
 		// These contain non-hex characters.
 		assertFalse(AbbreviatedObjectId.isId("01notahexstring"));
 
+		// Non-ASCII characters whose low byte matches a hex digit are invalid.
+		assertFalse(AbbreviatedObjectId.isId("\u0161\u0161"));
+		assertFalse(AbbreviatedObjectId.isId("ab\u0130cd"));
+
 		// These should all work.
 		assertTrue(AbbreviatedObjectId.isId("ab"));
 		assertTrue(AbbreviatedObjectId.isId("abc"));

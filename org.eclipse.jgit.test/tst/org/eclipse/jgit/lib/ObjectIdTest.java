@@ -76,6 +76,14 @@ public class ObjectIdTest {
 	}
 
 	@Test
+	public void testNotIsId_nonAscii() {
+		assertFalse("non-ASCII char is not an id",
+				ObjectId.isId("\u0161ef4c620bc3713bb1bb26b808ec9312548e73946"));
+		assertFalse("non-ASCII uppercase hex low byte is not an id",
+				ObjectId.isId("\u0141ef4c620bc3713bb1bb26b808ec9312548e73946"));
+	}
+
+	@Test
 	public void test009_toString() {
 		final String x = "ff00eedd003713bb1bb26b808ec9312548e73946";
 		final ObjectId oid = ObjectId.fromString(x);

@@ -45,8 +45,13 @@ public final class AbbreviatedObjectId implements Serializable {
 		if (id.length() < 2 || Constants.OBJECT_ID_STRING_LENGTH < id.length())
 			return false;
 		try {
-			for (int i = 0; i < id.length(); i++)
-				RawParseUtils.parseHexInt4((byte) id.charAt(i));
+			for (int i = 0; i < id.length(); i++) {
+				char c = id.charAt(i);
+				if (c > 0x7f) {
+					return false;
+				}
+				RawParseUtils.parseHexInt4((byte) c);
+			}
 			return true;
 		} catch (ArrayIndexOutOfBoundsException e) {
 			return false;
