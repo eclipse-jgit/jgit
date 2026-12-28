@@ -15,6 +15,7 @@ import static org.junit.Assert.assertFalse;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.After;
 import org.junit.Before;
@@ -176,6 +177,64 @@ public class InterruptTimerTest {
 			Thread.currentThread().interrupt();
 		}
 		assertEquals("Was Interrupted On Long", interrupted, 1);
+	}
+
+	@Test
+	public void testManyTimersOnManyThreads() throws Exception {
+		int threads = 20;
+		AtomicInteger wrong = new AtomicInteger();
+		Thread[] workers = new Thread[threads];
+		for (int i = 0; i < threads; i++) {
+			boolean tooSlow = i % 2 == 0;
+			workers[i] = new Thread(() -> {
+				InterruptTimer t = new InterruptTimer();
+				boolean interrupted = false;
+				try {
+					t.begin(tooSlow ? TIMEOUT_TOO_SHORT : TIMEOUT_LONG_ENOUGH);
+					Thread.sleep(tooSlow ? TOO_LONG : SHORT_ENOUGH);
+					t.end();
+				} catch (InterruptedException e) {
+					interrupted = true;
+				} finally {
+					Thread.interrupted();
+					t.terminate();
+				}
+				if (interrupted != tooSlow)
+					wrong.incrementAndGet();
+			});
+			workers[i].start();
+		}
+		for (Thread w : workers)
+			w.join();
+		assertEquals("Timers Interrupted Wrongly", 0, wrong.get());
+	}
+
+	@Test
+	public void testTimerThreadEndsWhenTimersAreGarbageCollected()
+			throws Exception {
+		timer.terminate();
+		createAbandonedTimers();
+		long giveUp = System.currentTimeMillis() + 30_000;
+		while (timerThreadExists() && System.currentTimeMillis() < giveUp) {
+			System.gc();
+			Thread.sleep(100);
+		}
+		assertFalse("Timer Thread Still Running", timerThreadExists());
+	}
+
+	private static void createAbandonedTimers() {
+		for (int i = 0; i < 3; i++) {
+			InterruptTimer abandoned = new InterruptTimer();
+			abandoned.begin(TIMEOUT_LONG_ENOUGH);
+			abandoned.end();
+		}
+	}
+
+	private static boolean timerThreadExists() {
+		for (Thread t : active())
+			if (t instanceof InterruptTimer.TimerThread)
+				return true;
+		return false;
 	}
 
 	private static List<Thread> active() {
