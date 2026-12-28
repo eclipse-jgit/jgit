@@ -145,9 +145,8 @@ abstract class BasePackConnection extends BaseConnection {
 	protected final void init(InputStream myIn, OutputStream myOut) {
 		final int timeout = transport.getTimeout();
 		if (timeout > 0) {
-			final Thread caller = Thread.currentThread();
 			if (myTimer == null) {
-				myTimer = new InterruptTimer(caller.getName() + "-Timer"); //$NON-NLS-1$
+				myTimer = new InterruptTimer();
 			}
 			timeoutIn = new TimeoutInputStream(myIn, myTimer);
 			timeoutOut = new TimeoutOutputStream(myOut, myTimer);

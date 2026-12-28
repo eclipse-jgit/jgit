@@ -829,9 +829,8 @@ public class UploadPack implements Closeable {
 	 * If the client passed extra parameters (e.g., "version=2") through a side
 	 * channel, the caller must call setExtraParameters first to supply them.
 	 * Callers of this method should call {@link #close()} to terminate the
-	 * internal interrupt timer thread. If the caller fails to terminate the
-	 * thread, it will (eventually) terminate itself when the InterruptTimer
-	 * instance is garbage collected.
+	 * internal interrupt timer. If the caller fails to terminate it, the
+	 * shared timer thread forgets it some time after it is garbage collected.
 	 *
 	 * @param input
 	 *            raw input to read client commands from. Caller must ensure the
@@ -862,8 +861,7 @@ public class UploadPack implements Closeable {
 			}
 
 			if (timeout > 0) {
-				final Thread caller = Thread.currentThread();
-				timer = new InterruptTimer(caller.getName() + "-Timer"); //$NON-NLS-1$
+				timer = new InterruptTimer();
 				TimeoutInputStream i = new TimeoutInputStream(rawIn, timer);
 				@SuppressWarnings("resource")
 				TimeoutOutputStream o = new TimeoutOutputStream(output, timer);
