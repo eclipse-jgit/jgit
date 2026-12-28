@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c9af092a_9feccce2",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-28T17:51:50Z",
+      "side": 1,
+      "message": "Thanks for implementing this. Only a couple of nits.",
+      "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c9aa81e5_eade3625",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/commitgraph/CommitGraphChain.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 35,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-28T17:51:50Z",
+      "side": 1,
+      "message": "nit: Can you add a javadoc or comment with the expected order of the layers? is the base first or last?",
+      "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1999ba2c_7032bc1c",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/commitgraph/CommitGraphLoader.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 280,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-28T17:51:50Z",
+      "side": 1,
+      "message": "nit: do here int baseGraphCount \u003d hdr[7]; to keep the header parsing together.\n\nLater, when the builder is created, we can do builder.setBaseGraphCount(baseGraphCount)",
+      "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
