@@ -105,6 +105,18 @@ public final class InterruptTimer {
 	 */
 	public void terminate() {
 		state.terminate();
+		joinUninterruptibly(thread);
+	}
+
+	/**
+	 * Wait for a thread to end, however often the calling thread is
+	 * interrupted meanwhile. If interrupted, the interrupt will be pending
+	 * afterwards.
+	 *
+	 * @param thread
+	 *            the thread to wait for
+	 */
+	private static void joinUninterruptibly(Thread thread) {
 		boolean interrupted = false;
 		try {
 			while (true) {
