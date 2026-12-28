@@ -118,6 +118,23 @@ public class RepositoryResolveTest extends SampleDataRepositoryTestCase {
 	}
 
 	@Test
+	public void testOutOfBoundsParentDoesNotResolveTrailingRevision()
+			throws IOException {
+		assertNull(db
+				.resolve("master^9^49322bb17d3acc9146f98c97d078513228bbf3c0"));
+		assertNull(db
+				.resolve("master~9~49322bb17d3acc9146f98c97d078513228bbf3c0"));
+		assertNull(db.resolve(
+				"42e4e7c5e507e113ebbb7801b16b52cf867b7ce1^^49322bb17d3acc9146f98c97d078513228bbf3c0"));
+		assertNull(db.resolve(
+				"42e4e7c5e507e113ebbb7801b16b52cf867b7ce1^~49322bb17d3acc9146f98c97d078513228bbf3c0"));
+		assertNull(db.resolve("master^9^master"));
+		assertNull(db.resolve("master~9~master"));
+		assertNull(db.resolve("master^9^{commit}"));
+		assertNull(db.resolve("master^9:master.txt"));
+	}
+
+	@Test
 	public void testTree() throws IOException {
 		assertEquals("6020a3b8d5d636e549ccbd0c53e2764684bb3125",db.resolve("49322bb17d3acc9146f98c97d078513228bbf3c0^{tree}").name());
 		assertEquals("02ba32d3649e510002c21651936b7077aa75ffa9",db.resolve("49322bb17d3acc9146f98c97d078513228bbf3c0^^{tree}").name());
