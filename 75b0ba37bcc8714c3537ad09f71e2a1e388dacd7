@@ -35,6 +35,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "5df97fb5_41aeba72",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/commitgraph/CommitGraphChain.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 35,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-29T08:06:45Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "c9aa81e5_eade3625",
+      "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "1999ba2c_7032bc1c",
@@ -48,6 +66,24 @@
       "writtenOn": "2026-12-28T17:51:50Z",
       "side": 1,
       "message": "nit: do here int baseGraphCount \u003d hdr[7]; to keep the header parsing together.\n\nLater, when the builder is created, we can do builder.setBaseGraphCount(baseGraphCount)",
+      "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "a8ade7e0_f99d3858",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/commitgraph/CommitGraphLoader.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 280,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-29T08:06:45Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "1999ba2c_7032bc1c",
       "revId": "75b0ba37bcc8714c3537ad09f71e2a1e388dacd7",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }

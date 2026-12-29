@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "20849fda_fe833632",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-29T08:06:45Z",
+      "side": 1,
+      "message": "Thanks Ivan, both done in PS2.",
+      "revId": "8a1c7f42f004061c5590422fa3fb780d89aa5436",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
