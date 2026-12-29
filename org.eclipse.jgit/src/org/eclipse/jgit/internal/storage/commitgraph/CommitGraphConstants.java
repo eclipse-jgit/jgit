@@ -29,6 +29,8 @@ class CommitGraphConstants {
 
 	static final int CHUNK_ID_BLOOM_FILTER_DATA = 0x42444154; /* "BDAT" */
 
+	static final int CHUNK_ID_BASE_GRAPHS_LIST = 0x42415345; /* "BASE" */
+
 	/**
 	 * First 4 bytes describe the chunk id. Value 0 is a terminating label.
 	 * Other 8 bytes provide the byte-offset in current file for chunk to start.

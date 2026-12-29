@@ -10,6 +10,7 @@
 
 package org.eclipse.jgit.internal.storage.commitgraph;
 
+import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BASE_GRAPHS_LIST;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BLOOM_FILTER_DATA;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_BLOOM_FILTER_INDEX;
 import static org.eclipse.jgit.internal.storage.commitgraph.CommitGraphConstants.CHUNK_ID_COMMIT_DATA;
@@ -31,8 +32,10 @@ import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.ConfigConstants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.util.IO;
 import org.eclipse.jgit.util.NB;
+import org.eclipse.jgit.util.RawParseUtils;
 import org.eclipse.jgit.util.SystemReader;
 import org.eclipse.jgit.util.io.SilentFileInputStream;
 import org.slf4j.Logger;
@@ -66,9 +69,99 @@ public class CommitGraphLoader {
 	 */
 	public static CommitGraph open(File graphFile) throws FileNotFoundException,
 			CommitGraphFormatException, IOException {
+		CommitGraphV1 graph = openFile(graphFile, readChangedPathsVersion());
+		if (graph.getBaseGraphCount() != 0) {
+			throw new CommitGraphFormatException(
+					JGitText.get().commitGraphBaseGraphsInvalid);
+		}
+		return graph;
+	}
+
+	/**
+	 * Open a split commit-graph from its {@code commit-graph-chain} file.
+	 * <p>
+	 * The layers are read from the {@code graph-<hash>.graph} files next to the
+	 * chain file. If a layer above the base cannot be read or does not match
+	 * the chain, it and the layers above it are left out, like C Git does.
+	 *
+	 * @param chainFile
+	 *            the {@code commit-graph-chain} file
+	 * @return the commits of all readable layers as one commit-graph
+	 * @throws FileNotFoundException
+	 *             the chain file or its base layer does not exist.
+	 * @throws CommitGraphFormatException
+	 *             the chain file or its base layer is invalid.
+	 * @throws IOException
+	 *             a file exists but could not be read.
+	 * @since 8.1
+	 */
+	public static CommitGraph openChain(File chainFile)
+			throws FileNotFoundException, CommitGraphFormatException,
+			IOException {
+		List<ObjectId> ids = readChain(chainFile);
+		int changedPathsVersion = readChangedPathsVersion();
+		List<CommitGraphV1> layers = new ArrayList<>(ids.size());
+		for (int i = 0; i < ids.size(); i++) {
+			File layerFile = new File(chainFile.getParentFile(),
+					"graph-" + ids.get(i).name() + ".graph"); //$NON-NLS-1$ //$NON-NLS-2$
+			try {
+				CommitGraphV1 layer = openFile(layerFile, changedPathsVersion);
+				checkBaseGraphs(layer, ids, i);
+				layers.add(layer);
+			} catch (IOException e) {
+				if (i == 0) {
+					throw e;
+				}
+				LOG.warn(MessageFormat.format(
+						JGitText.get().commitGraphChainLayerIgnored, layerFile,
+						chainFile), e);
+				break;
+			}
+		}
+		return layers.size() == 1 ? layers.get(0)
+				: new CommitGraphChain(layers);
+	}
+
+	private static List<ObjectId> readChain(File chainFile) throws IOException {
+		byte[] content = IO.readFully(chainFile);
+		List<ObjectId> ids = new ArrayList<>();
+		for (String line : RawParseUtils.decode(content).split("\\n")) { //$NON-NLS-1$
+			String hash = line.trim();
+			if (hash.isEmpty()) {
+				continue;
+			}
+			try {
+				ids.add(ObjectId.fromString(hash));
+			} catch (IllegalArgumentException e) {
+				throw new CommitGraphFormatException(MessageFormat.format(
+						JGitText.get().commitGraphChainInvalid, chainFile));
+			}
+		}
+		if (ids.isEmpty()) {
+			throw new CommitGraphFormatException(MessageFormat
+					.format(JGitText.get().commitGraphChainInvalid, chainFile));
+		}
+		return ids;
+	}
+
+	private static void checkBaseGraphs(CommitGraphV1 layer, List<ObjectId> ids,
+			int position) throws CommitGraphFormatException {
+		boolean valid = layer.getBaseGraphCount() == position;
+		for (int i = 0; valid && i < position; i++) {
+			valid = ids.get(i).equals(layer.getBaseGraphId(i));
+		}
+		if (!valid) {
+			throw new CommitGraphFormatException(
+					JGitText.get().commitGraphBaseGraphsInvalid);
+		}
+	}
+
+	private static CommitGraphV1 openFile(File graphFile,
+			int changedPathsVersion) throws FileNotFoundException,
+			CommitGraphFormatException, IOException {
 		try (SilentFileInputStream fd = new SilentFileInputStream(graphFile)) {
 			try {
-				return read(fd);
+				return readFile(fd, changedPathsVersion);
 			} catch (CommitGraphFormatException fe) {
 				throw fe;
 			} catch (IOException ioe) {
@@ -99,7 +192,10 @@ public class CommitGraphLoader {
 	 */
 	public static CommitGraph read(InputStream fd)
 			throws CommitGraphFormatException, IOException {
+		return read(fd, readChangedPathsVersion());
+	}
 
+	private static int readChangedPathsVersion() throws IOException {
 		int changedPathsVersion;
 		try {
 			Config config = SystemReader.getInstance().getJGitConfig();
@@ -120,8 +216,7 @@ public class CommitGraphLoader {
 			// read.
 			changedPathsVersion = 0;
 		}
-
-		return read(fd, changedPathsVersion);
+		return changedPathsVersion;
 	}
 
 	/**
@@ -147,6 +242,12 @@ public class CommitGraphLoader {
 	 *             the stream cannot be read.
 	 */
 	public static CommitGraph read(InputStream fd, int changedPathsVersion)
+			throws CommitGraphFormatException, IOException {
+		return readFile(fd, changedPathsVersion);
+	}
+
+	private static CommitGraphV1 readFile(InputStream fd,
+			int changedPathsVersion)
 			throws CommitGraphFormatException, IOException {
 		byte[] hdr = new byte[8];
 		IO.readFully(fd, hdr, 0, hdr.length);
@@ -177,8 +278,8 @@ public class CommitGraphLoader {
 		// Read the number of "chunkOffsets" (1 byte)
 		int numberOfChunks = hdr[6];
 
-		// hdr[7] is the number of base commit-graphs, which is not supported in
-		// current version
+		// Read the number of base graphs (1 byte)
+		int baseGraphCount = hdr[7] & 0xff;
 
 		byte[] lookupBuffer = new byte[CHUNK_LOOKUP_WIDTH
 				* (numberOfChunks + 1)];
@@ -193,6 +294,7 @@ public class CommitGraphLoader {
 		}
 
 		CommitGraphBuilder builder = CommitGraphBuilder.builder();
+		builder.setBaseGraphCount(baseGraphCount);
 		byte[] bloomFilterIndex = null;
 		byte[] bloomFilterData = null;
 		for (int i = 0; i < numberOfChunks; i++) {
@@ -220,6 +322,9 @@ public class CommitGraphLoader {
 				break;
 			case CHUNK_ID_EXTRA_EDGE_LIST:
 				builder.addExtraList(buffer);
+				break;
+			case CHUNK_ID_BASE_GRAPHS_LIST:
+				builder.addBaseGraphs(buffer);
 				break;
 			case CHUNK_ID_BLOOM_FILTER_INDEX:
 				if (bloomFilterIndex != null) {
