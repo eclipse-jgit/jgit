@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "45f2bd01_3e6e1e90",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 207,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T20:51:11Z",
+      "side": 1,
+      "message": "I don\u0027t think we need this method. Just offer a #get by offset (already done below) and the caller should use the right method.",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "f143239c_1aac3eaf",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 460,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T20:51:11Z",
+      "side": 1,
+      "message": "Name it \"get\", as this is another way to do the same, but the caller already knows the offset.",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
