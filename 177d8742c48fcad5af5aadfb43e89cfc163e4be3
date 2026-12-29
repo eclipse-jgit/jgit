@@ -1,0 +1,38 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c8059210_e22871db",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 2
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T00:54:13Z",
+      "side": 1,
+      "message": "LGTM, just a nit in the formatting.",
+      "revId": "177d8742c48fcad5af5aadfb43e89cfc163e4be3",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "fb3b7e89_82487404",
+        "filename": "org.eclipse.jgit.test/tst/org/eclipse/jgit/lib/RepositoryResolveTest.java",
+        "patchSetId": 2
+      },
+      "lineNbr": 123,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T00:54:13Z",
+      "side": 1,
+      "message": "nit: wrong formatting in these lines?",
+      "revId": "177d8742c48fcad5af5aadfb43e89cfc163e4be3",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    }
+  ]
+}
