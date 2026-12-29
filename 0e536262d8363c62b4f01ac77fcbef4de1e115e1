@@ -1,6 +1,23 @@
 {
   "comments": [
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "c779611b_45164aa2",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T22:36:06Z",
+      "side": 1,
+      "message": "I realized that we have the same problem on the DFS side. https://review.gerrithub.io/c/eclipse-jgit/jgit/+/1270856",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "45f2bd01_3e6e1e90",
