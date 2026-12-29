@@ -134,7 +134,7 @@ public class CommitGraphLoader {
 				ids.add(ObjectId.fromString(hash));
 			} catch (IllegalArgumentException e) {
 				throw new CommitGraphFormatException(MessageFormat.format(
-						JGitText.get().commitGraphChainInvalid, chainFile));
+						JGitText.get().commitGraphChainInvalid, chainFile), e);
 			}
 		}
 		if (ids.isEmpty()) {

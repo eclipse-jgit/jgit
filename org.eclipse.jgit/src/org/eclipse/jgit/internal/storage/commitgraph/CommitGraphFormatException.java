@@ -28,4 +28,16 @@ public class CommitGraphFormatException extends IOException {
 	CommitGraphFormatException(String why) {
 		super(why);
 	}
+
+	/**
+	 * Construct an exception.
+	 *
+	 * @param why
+	 *            description of the type of error.
+	 * @param cause
+	 *            root cause exception.
+	 */
+	CommitGraphFormatException(String why, Throwable cause) {
+		super(why, cause);
+	}
 }
