@@ -512,7 +512,7 @@ public final class DfsPackFileMidxNPacks extends DfsPackFileMidx {
 			}
 
 			long localOffset = voffset - baseMaxOffset;
-			for (int i = 0; i < accSizes.length; i++) {
+			for (int i = 1; i < accSizes.length; i++) {
 				if (localOffset <= accSizes[i]) {
 					return poBuffer.setValues(packs[i - 1],
 							accSizes[i - 1] + baseMaxOffset, voffset);
