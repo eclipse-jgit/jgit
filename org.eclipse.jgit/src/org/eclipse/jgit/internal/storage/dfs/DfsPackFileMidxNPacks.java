@@ -323,9 +323,14 @@ public final class DfsPackFileMidxNPacks extends DfsPackFileMidx {
 
 	@Override
 	ObjectLoader get(DfsReader ctx, AnyObjectId id) throws IOException {
-		int pos = midx(ctx).findPosition(id);
+		MultiPackIndex m = midx(ctx);
+		int pos = m.findPosition(id);
 		if (pos >= 0) {
-			return packsInIdOrder[midx(ctx).getPackId(pos)].get(ctx, id);
+			ObjectLoader ldr = packsInIdOrder[m.getPackId(pos)].get(ctx,
+					m.getOffset(pos));
+			if (ldr != null) {
+				return ldr;
+			}
 		}
 
 		if (base == null) {
@@ -373,9 +378,11 @@ public final class DfsPackFileMidxNPacks extends DfsPackFileMidx {
 
 	@Override
 	long getObjectSize(DfsReader ctx, AnyObjectId id) throws IOException {
-		int pos = midx(ctx).findPosition(id);
+		MultiPackIndex m = midx(ctx);
+		int pos = m.findPosition(id);
 		if (pos >= 0) {
-			return packsInIdOrder[midx(ctx).getPackId(pos)].getObjectSize(ctx, id);
+			return packsInIdOrder[m.getPackId(pos)].getObjectSize(ctx,
+					m.getOffset(pos));
 		}
 
 		if (base == null) {

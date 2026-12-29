@@ -14,6 +14,7 @@ import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_COMMIT_GRAPH_SECTION;
 import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_KEY_MIN_BYTES_OBJ_SIZE_INDEX;
 import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_KEY_READ_CHANGED_PATHS;
 import static org.eclipse.jgit.lib.ConfigConstants.CONFIG_PACK_SECTION;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -314,6 +315,38 @@ public class DfsPackFileTest {
 		assertEquals(1, tal.indexLoadCount.get(PackExt.INDEX).intValue());
 	}
 
+
+	@Test
+	public void testGetByOffset_doesNotLoadIndex() throws IOException {
+		bypassCache = false;
+		clearCache = true;
+		setObjectSizeIndexMinBytes(-1);
+		ObjectId blobId = setupPack(512, 800);
+
+		long offset;
+		byte[] expected;
+		try (DfsReader reader = db.getObjectDatabase().newReader()) {
+			DfsPackFile pack = db.getObjectDatabase().getPacks()[0];
+			offset = pack.findOffset(reader, blobId);
+			expected = pack.get(reader, blobId).getBytes();
+		}
+
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+		db.getObjectDatabase().clearCache();
+
+		try (DfsReader reader = db.getObjectDatabase().newReader()) {
+			DfsPackFile pack = db.getObjectDatabase().getPacks()[0];
+			assertArrayEquals(expected, pack.get(reader, offset).getBytes());
+			assertNull(pack.get(reader, 0));
+			assertNull(pack.get(reader, -1));
+			assertEquals(expected.length, pack.getObjectSize(reader, offset));
+			assertEquals(-1, pack.getObjectSize(reader, 0));
+			assertEquals(-1, pack.getObjectSize(reader, -1));
+			assertFalse(pack.isIndexLoaded());
+			assertEquals(0, reader.getIoStats().getReadPackIndexCount());
+			assertEquals(0, reader.getIoStats().getPackIndexCacheHits());
+		}
+	}
 
 	@Test
 	public void testBlockLoadCallback_loadInCache() throws IOException {

@@ -472,7 +472,7 @@ public sealed class DfsPackFile extends BlockBasedFile permits DfsPackFileMidx {
 	 * Get an object from this pack.
 	 *
 	 * @param ctx
-	 *            temporary working space associated with the calling thread.
+	 *            reader context
 	 * @param id
 	 *            the object to obtain from the pack. Must not be null.
 	 * @return the object loader for the requested object if it is contained in
@@ -482,7 +482,22 @@ public sealed class DfsPackFile extends BlockBasedFile permits DfsPackFileMidx {
 	 */
 	ObjectLoader get(DfsReader ctx, AnyObjectId id)
 			throws IOException {
-		long offset = getPackIndex(ctx).findOffset(id);
+		return get(ctx, getPackIndex(ctx).findOffset(id));
+	}
+
+	/**
+	 * Get an object from this pack at a known offset.
+	 *
+	 * @param ctx
+	 *            reader context
+	 * @param offset
+	 *            offset of the object in this pack, negative if not found.
+	 * @return the object loader for the requested object if the offset is valid
+	 *         and not known to be corrupt; null otherwise.
+	 * @throws IOException
+	 *             the pack file could not be read.
+	 */
+	ObjectLoader get(DfsReader ctx, long offset) throws IOException {
 		return 0 < offset && !isCorrupt(offset) ? load(ctx, offset) : null;
 	}
 
@@ -1094,12 +1109,14 @@ public sealed class DfsPackFile extends BlockBasedFile permits DfsPackFileMidx {
 	}
 
 	long getObjectSize(DfsReader ctx, AnyObjectId id) throws IOException {
-		final long offset = getPackIndex(ctx).findOffset(id);
-		return 0 < offset ? getObjectSize(ctx, offset) : -1;
+		return getObjectSize(ctx, getPackIndex(ctx).findOffset(id));
 	}
 
 	long getObjectSize(DfsReader ctx, long pos)
 			throws IOException {
+		if (pos <= 0) {
+			return -1;
+		}
 		final byte[] ib = ctx.tempId;
 		readFully(pos, ib, 0, 20, ctx);
 		int c = ib[0] & 0xff;
