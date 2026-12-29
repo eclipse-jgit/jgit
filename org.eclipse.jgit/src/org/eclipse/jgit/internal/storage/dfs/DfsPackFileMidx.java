@@ -198,6 +198,18 @@ public abstract sealed class DfsPackFileMidx extends DfsPackFile
 			throws IOException;
 
 	@Override
+	ObjectLoader get(DfsReader ctx, long midxOffset) throws IOException {
+		if (midxOffset <= 0) {
+			return null;
+		}
+		DfsPackOffset location = getOffsetCalculator().decode(midxOffset);
+		if (location == null) {
+			return null;
+		}
+		return location.getPack().get(ctx, location.getPackOffset());
+	}
+
+	@Override
 	ObjectLoader load(DfsReader ctx, long midxOffset) throws IOException {
 		DfsPackOffset location = getOffsetCalculator().decode(midxOffset);
 		if (location == null) {
@@ -238,7 +250,7 @@ public abstract sealed class DfsPackFileMidx extends DfsPackFile
 
 	@Override
 	final long getObjectSize(DfsReader ctx, long pos) throws IOException {
-		if (pos < 0) {
+		if (pos <= 0) {
 			return -1;
 		}
 		DfsPackOffset location = getOffsetCalculator().decode(pos);

@@ -278,6 +278,70 @@ public class DfsPackFileMidxSingleTest {
 	}
 
 	@Test
+	public void get_byOffset() throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+
+		ObjectId[] oids = writePackWithBlobs(db, "ONE", "TWO", "THREE");
+		DfsPackFile midx = writeSinglePackMidx(db);
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, oids[0]))));
+			assertArrayEquals(contentTwo,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, oids[1]))));
+			assertArrayEquals(contentThree,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, oids[2]))));
+
+			assertThrows(IllegalArgumentException.class,
+					() -> midx.get(ctx, 500));
+			assertNull(midx.get(ctx, 0));
+			assertNull(midx.get(ctx, -1));
+		}
+	}
+
+	@Test
+	public void get_byOffset_withBase() throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+		byte[] contentFour = "FOUR".getBytes(UTF_8);
+		byte[] contentFive = "FIVE".getBytes(UTF_8);
+		byte[] contentSix = "SIX".getBytes(UTF_8);
+
+		ObjectId o1 = writePackWithBlob(contentOne);
+		ObjectId o2 = writePackWithBlob(contentTwo);
+		ObjectId o3 = writePackWithBlob(contentThree);
+		ObjectId o4 = writePackWithBlob(contentFour);
+		ObjectId o5 = writePackWithBlob(contentFive);
+		ObjectId o6 = writePackWithBlob(contentSix);
+
+		DfsPackFile[] packs = db.getObjectDatabase().getPacks();
+		DfsPackFileMidx midxBase = MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(packs, 1, 6), null);
+		DfsPackFileMidx midxTip = writeSinglePackMidx(db, packs[0], midxBase);
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o1))));
+			assertArrayEquals(contentTwo,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o2))));
+			assertArrayEquals(contentThree,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o3))));
+			assertArrayEquals(contentFour,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o4))));
+			assertArrayEquals(contentFive,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o5))));
+			assertArrayEquals(contentSix,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o6))));
+
+			assertNull(midxTip.get(ctx, 0));
+			assertNull(midxTip.get(ctx, midxTip.findOffset(ctx, NOT_IN_PACK)));
+		}
+	}
+
+	@Test
 	public void load() throws IOException {
 		byte[] contentOne = "ONE".getBytes(UTF_8);
 		byte[] contentTwo = "TWO".getBytes(UTF_8);

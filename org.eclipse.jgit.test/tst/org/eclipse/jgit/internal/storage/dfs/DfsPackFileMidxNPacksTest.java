@@ -54,6 +54,7 @@ import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.ObjectLoader;
+import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.ProgressMonitor;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.revwalk.RevBlob;
@@ -319,6 +320,175 @@ public class DfsPackFileMidxNPacksTest {
 			assertArrayEquals(contentSix, safeGetBytes(objectLoader));
 
 			assertNull(midxTip.get(ctx, NOT_IN_PACK));
+		}
+	}
+
+	@Test
+	public void midx_get_doesNotLoadCoveredPackIndex() throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+
+		ObjectId o1 = writePackWithBlob(contentOne);
+		ObjectId o2 = writePackWithBlob(contentTwo);
+		ObjectId o3 = writePackWithBlob(contentThree);
+		writeMultipackIndex();
+
+		db.getObjectDatabase().setUseMultipackIndex(true);
+		db.getObjectDatabase().clearCache();
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+
+		DfsPackFile[] packs = db.getObjectDatabase().getPacks();
+		assertEquals(1, packs.length);
+		DfsPackFileMidx midx = (DfsPackFileMidx) packs[0];
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne, safeGetBytes(midx.get(ctx, o1)));
+			assertArrayEquals(contentTwo, safeGetBytes(midx.get(ctx, o2)));
+			assertArrayEquals(contentThree, safeGetBytes(midx.get(ctx, o3)));
+			assertNull(midx.get(ctx, NOT_IN_PACK));
+
+			assertArrayEquals(contentOne, ctx.open(o1).getBytes());
+			assertArrayEquals(contentTwo, ctx.open(o2).getBytes());
+			assertArrayEquals(contentThree, ctx.open(o3).getBytes());
+
+			for (DfsPackFile pack : midx.getAllCoveredPacks()) {
+				assertFalse(pack.isIndexLoaded());
+			}
+			assertEquals(0, ctx.getIoStats().getReadPackIndexCount());
+			assertEquals(0, ctx.getIoStats().getPackIndexCacheHits());
+		}
+	}
+
+	@Test
+	public void midx_get_withBase_doesNotLoadCoveredPackIndex()
+			throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+		byte[] contentFour = "FOUR".getBytes(UTF_8);
+		byte[] contentFive = "FIVE".getBytes(UTF_8);
+		byte[] contentSix = "SIX".getBytes(UTF_8);
+
+		ObjectId o1 = writePackWithBlob(contentOne);
+		ObjectId o2 = writePackWithBlob(contentTwo);
+		ObjectId o3 = writePackWithBlob(contentThree);
+		ObjectId o4 = writePackWithBlob(contentFour);
+		ObjectId o5 = writePackWithBlob(contentFive);
+		ObjectId o6 = writePackWithBlob(contentSix);
+
+		DfsPackFile[] plainPacks = db.getObjectDatabase().getPacks();
+		DfsPackFileMidx midxBase = MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(plainPacks, 3, 6), null);
+		MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(plainPacks, 0, 3), midxBase);
+
+		db.getObjectDatabase().setUseMultipackIndex(true);
+		db.getObjectDatabase().clearCache();
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+
+		DfsPackFile[] packs = db.getObjectDatabase().getPacks();
+		assertEquals(1, packs.length);
+		DfsPackFileMidx midxTip = (DfsPackFileMidx) packs[0];
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne, safeGetBytes(midxTip.get(ctx, o1)));
+			assertArrayEquals(contentTwo, safeGetBytes(midxTip.get(ctx, o2)));
+			assertArrayEquals(contentThree, safeGetBytes(midxTip.get(ctx, o3)));
+			assertArrayEquals(contentFour, safeGetBytes(midxTip.get(ctx, o4)));
+			assertArrayEquals(contentFive, safeGetBytes(midxTip.get(ctx, o5)));
+			assertArrayEquals(contentSix, safeGetBytes(midxTip.get(ctx, o6)));
+			assertNull(midxTip.get(ctx, NOT_IN_PACK));
+
+			assertArrayEquals(contentOne, ctx.open(o1).getBytes());
+			assertArrayEquals(contentSix, ctx.open(o6).getBytes());
+
+			for (DfsPackFile pack : midxTip.getAllCoveredPacks()) {
+				assertFalse(pack.isIndexLoaded());
+			}
+			assertEquals(0, ctx.getIoStats().getReadPackIndexCount());
+			assertEquals(0, ctx.getIoStats().getPackIndexCacheHits());
+		}
+	}
+
+	@Test
+	public void midx_get_byOffset() throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+
+		ObjectId o1 = writePackWithBlob(contentOne);
+		ObjectId o2 = writePackWithBlob(contentTwo);
+		ObjectId o3 = writePackWithBlob(contentThree);
+		DfsPackFileMidx midx = writeMultipackIndex();
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, o1))));
+			assertArrayEquals(contentTwo,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, o2))));
+			assertArrayEquals(contentThree,
+					safeGetBytes(midx.get(ctx, midx.findOffset(ctx, o3))));
+
+			assertThrows(IllegalArgumentException.class,
+					() -> midx.get(ctx, 500));
+			assertNull(midx.get(ctx, 0));
+			assertNull(midx.get(ctx, -1));
+
+			for (DfsPackFile pack : midx.getAllCoveredPacks()) {
+				assertFalse(pack.isIndexLoaded());
+			}
+			assertEquals(0, ctx.getIoStats().getReadPackIndexCount());
+			assertEquals(0, ctx.getIoStats().getPackIndexCacheHits());
+		}
+	}
+
+	@Test
+	public void midx_get_byOffset_withBase() throws IOException {
+		byte[] contentOne = "ONE".getBytes(UTF_8);
+		byte[] contentTwo = "TWO".getBytes(UTF_8);
+		byte[] contentThree = "THREE".getBytes(UTF_8);
+		byte[] contentFour = "FOUR".getBytes(UTF_8);
+		byte[] contentFive = "FIVE".getBytes(UTF_8);
+		byte[] contentSix = "SIX".getBytes(UTF_8);
+
+		ObjectId o1 = writePackWithBlob(contentOne);
+		ObjectId o2 = writePackWithBlob(contentTwo);
+		ObjectId o3 = writePackWithBlob(contentThree);
+		ObjectId o4 = writePackWithBlob(contentFour);
+		ObjectId o5 = writePackWithBlob(contentFive);
+		ObjectId o6 = writePackWithBlob(contentSix);
+
+		DfsPackFile[] packs = db.getObjectDatabase().getPacks();
+		DfsPackFileMidx midxBase = MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(packs, 3, 6), null);
+		DfsPackFileMidx midxTip = MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(packs, 0, 3), midxBase);
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertArrayEquals(contentOne,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o1))));
+			assertArrayEquals(contentTwo,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o2))));
+			assertArrayEquals(contentThree,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o3))));
+			assertArrayEquals(contentFour,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o4))));
+			assertArrayEquals(contentFive,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o5))));
+			assertArrayEquals(contentSix,
+					safeGetBytes(midxTip.get(ctx, midxTip.findOffset(ctx, o6))));
+
+			assertNull(midxTip.get(ctx, 0));
+			assertNull(midxTip.get(ctx, midxTip.findOffset(ctx, NOT_IN_PACK)));
+
+			for (DfsPackFile pack : midxTip.getAllCoveredPacks()) {
+				assertFalse(pack.isIndexLoaded());
+			}
+			assertEquals(0, ctx.getIoStats().getReadPackIndexCount());
+			assertEquals(0, ctx.getIoStats().getPackIndexCacheHits());
 		}
 	}
 
@@ -794,6 +964,52 @@ public class DfsPackFileMidxNPacksTest {
 			assertEquals(100, midxTip.getObjectSize(ctx, blobTwo));
 
 			assertEquals(-1, midxTip.getObjectSize(ctx, NOT_IN_PACK));
+		}
+	}
+
+	@Test
+	public void midx_getObjectSize_byId_doesNotLoadCoveredPackIndex()
+			throws Exception {
+		ObjectId commit = writePackWithCommit();
+		ObjectId blob = writePackWithRandomBlob(200);
+		writePackWithRandomBlob(300);
+		ObjectId blobTwo = writePackWithRandomBlob(100);
+
+		ObjectId tree;
+		try (RevWalk rw = new RevWalk(db)) {
+			tree = rw.parseCommit(commit).getTree().copy();
+		}
+
+		DfsPackFile[] plainPacks = db.getObjectDatabase().getPacks();
+		DfsPackFileMidx midxBase = MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(plainPacks, 3, 5), null);
+		MidxTestUtils.writeMultipackIndex(db,
+				Arrays.copyOfRange(plainPacks, 0, 3), midxBase);
+
+		db.getObjectDatabase().setUseMultipackIndex(true);
+		db.getObjectDatabase().clearCache();
+		DfsBlockCache.reconfigure(new DfsBlockCacheConfig());
+
+		DfsPackFile[] packs = db.getObjectDatabase().getPacks();
+		assertEquals(1, packs.length);
+		DfsPackFileMidx midxTip = (DfsPackFileMidx) packs[0];
+
+		try (DfsReader ctx = db.getObjectDatabase().newReader()) {
+			assertEquals(168, midxTip.getObjectSize(ctx, commit));
+			assertEquals(33, midxTip.getObjectSize(ctx, tree));
+			assertEquals(200, midxTip.getObjectSize(ctx, blob));
+			assertEquals(100, midxTip.getObjectSize(ctx, blobTwo));
+			assertEquals(-1, midxTip.getObjectSize(ctx, NOT_IN_PACK));
+
+			assertEquals(168, ctx.getObjectSize(commit, ObjectReader.OBJ_ANY));
+			assertEquals(200, ctx.getObjectSize(blob, OBJ_BLOB));
+			assertEquals(100, ctx.getObjectSize(blobTwo, OBJ_BLOB));
+
+			for (DfsPackFile pack : midxTip.getAllCoveredPacks()) {
+				assertFalse(pack.isIndexLoaded());
+			}
+			assertEquals(0, ctx.getIoStats().getReadPackIndexCount());
+			assertEquals(0, ctx.getIoStats().getPackIndexCacheHits());
 		}
 	}
 
