@@ -16,6 +16,24 @@
       "message": "\u003e When incremental GC appends or coalesces tail packs while preserving\nolder packs at the front of a MIDX\n\nWhat does the order of packs matter for bitmaps? Bitmaps are based off of the (m)idx order. So if you have a very large, old pack at the end of your midx, then most likely any new objects you add to the midx will end up somewhere between the smallest and largest sha1 in that pack, and the prefix will not match. In that case, is the bitmap not reused? Won\u0027t the bitmap basically never be reused if that is the case?\n\nDo we have any data or experiments to see how much reuse this enables on a typical GC of chromium or some other large repository?",
       "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "465bbbf7_86d9d4bc",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 1
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-29T20:20:18Z",
+      "side": 1,
+      "message": "The bitmaps are in reverse-index order, and in midx the reverse-index is ordered first by pack and then by offset. If you rewrite the last covered package with more content, only its \"segment\" at the end of the bitmap changes. the bitmap part of previous packs is still fine.\n\nI don\u0027t have numbers about this yet, but bitmaps is a pretty expensive pack of the midx recalculation, so anything we can reuse is welcome.",
+      "parentUuid": "e4f90a8c_086d830e",
+      "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
