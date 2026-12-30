@@ -140,6 +140,121 @@ public final class DfsPackDescriptionTest {
 	}
 
 	@Test
+	public void midxPackComparatorPackSource() throws Exception {
+		DfsPackDescription gc = create(GC);
+		gc.setLastModified(100);
+		gc.setFileSize(PACK, 10);
+
+		DfsPackDescription gcPart = create(GC_PART);
+		gcPart.setLastModified(1);
+		gcPart.setFileSize(PACK, 1000);
+
+		DfsPackDescription gcRest = create(GC_REST);
+		DfsPackDescription gcRestPart = create(GC_REST_PART);
+		DfsPackDescription compact = create(COMPACT);
+		DfsPackDescription insert = create(INSERT);
+		DfsPackDescription receive = create(RECEIVE);
+		DfsPackDescription garbage = create(UNREACHABLE_GARBAGE);
+
+		Comparator<DfsPackDescription> cmp = DfsPackDescription
+				.midxPackComparator();
+		assertComparesLessThan(cmp, gc, gcPart);
+		assertComparesLessThan(cmp, gcPart, gcRest);
+		assertComparesLessThan(cmp, gcRest, gcRestPart);
+		assertComparesLessThan(cmp, gcRestPart, compact);
+		assertComparesLessThan(cmp, compact, insert);
+		assertComparesLessThan(cmp, compact, receive);
+		assertComparesLessThan(cmp, insert, garbage);
+		assertComparesLessThan(cmp, receive, garbage);
+	}
+
+	@Test
+	public void midxPackComparatorGcPartLastModifiedBeforeFileSize()
+			throws Exception {
+		// Older and smaller GC_PART must sort before newer and larger GC_PART
+		// to keep preserved packs as a stable prefix in the MIDX.
+		DfsPackDescription olderSmaller = create(GC_PART);
+		olderSmaller.setLastModified(1);
+		olderSmaller.setFileSize(PACK, 100);
+		olderSmaller.setObjectCount(10);
+
+		DfsPackDescription newerLarger = create(GC_PART);
+		newerLarger.setLastModified(2);
+		newerLarger.setFileSize(PACK, 500);
+		newerLarger.setObjectCount(50);
+
+		assertComparesLessThan(DfsPackDescription.midxPackComparator(),
+				olderSmaller, newerLarger);
+
+		// Same behavior for GC_REST_PART.
+		DfsPackDescription olderRest = create(GC_REST_PART);
+		olderRest.setLastModified(1);
+		olderRest.setFileSize(PACK, 100);
+
+		DfsPackDescription newerRest = create(GC_REST_PART);
+		newerRest.setLastModified(2);
+		newerRest.setFileSize(PACK, 500);
+
+		assertComparesLessThan(DfsPackDescription.midxPackComparator(),
+				olderRest, newerRest);
+	}
+
+	@Test
+	public void midxPackComparatorFileSizeTieBreaker() throws Exception {
+		DfsPackDescription larger = create(GC_PART);
+		larger.setLastModified(10);
+		larger.setFileSize(PACK, 500);
+		larger.setObjectCount(10);
+
+		DfsPackDescription smaller = create(GC_PART);
+		smaller.setLastModified(10);
+		smaller.setFileSize(PACK, 100);
+		smaller.setObjectCount(50);
+
+		assertComparesLessThan(DfsPackDescription.midxPackComparator(), larger,
+				smaller);
+	}
+
+	@Test
+	public void midxPackComparatorObjectCountTieBreaker() throws Exception {
+		DfsPackDescription moreObjects = create(GC_PART);
+		moreObjects.setLastModified(10);
+		moreObjects.setFileSize(PACK, 100);
+		moreObjects.setObjectCount(50);
+
+		DfsPackDescription fewerObjects = create(GC_PART);
+		fewerObjects.setLastModified(10);
+		fewerObjects.setFileSize(PACK, 100);
+		fewerObjects.setObjectCount(10);
+
+		assertComparesLessThan(DfsPackDescription.midxPackComparator(),
+				moreObjects, fewerObjects);
+	}
+
+	@Test
+	public void midxPackComparatorPackNameTieBreaker() throws Exception {
+		DfsRepositoryDescription repo = new DfsRepositoryDescription("repo");
+		DfsPackDescription a = new DfsPackDescription(repo, "pack_a", GC_PART);
+		a.setLastModified(10);
+		a.setFileSize(PACK, 100);
+		a.setObjectCount(10);
+
+		DfsPackDescription b = new DfsPackDescription(repo, "pack_b", GC_PART);
+		b.setLastModified(10);
+		b.setFileSize(PACK, 100);
+		b.setObjectCount(10);
+
+		DfsPackDescription aCopy = new DfsPackDescription(repo, "pack_a",
+				GC_PART);
+		aCopy.setLastModified(10);
+		aCopy.setFileSize(PACK, 100);
+		aCopy.setObjectCount(10);
+
+		assertComparesLessThan(DfsPackDescription.midxPackComparator(), a, b);
+		assertComparesEqual(DfsPackDescription.midxPackComparator(), a, aCopy);
+	}
+
+	@Test
 	public void reftableComparatorEqual() throws Exception {
 		DfsPackDescription a = create(INSERT);
 		a.setFileSize(PACK, 100);

@@ -98,6 +98,44 @@ public class DfsPackDescription {
 			});
 	}
 
+	private static final Comparator<PackSource> MIDX_PACK_SOURCE_COMPARATOR = new PackSource.ComparatorBuilder()
+			.add(PackSource.GC)
+			.add(PackSource.GC_PART)
+			.add(PackSource.GC_REST)
+			.add(PackSource.GC_REST_PART)
+			.add(PackSource.COMPACT)
+			.add(PackSource.INSERT, PackSource.RECEIVE)
+			.add(PackSource.UNREACHABLE_GARBAGE)
+			.build();
+
+	private static final Comparator<DfsPackDescription> MIDX_PACK_COMPARATOR = Comparator
+			.comparing(DfsPackDescription::getPackSource,
+					MIDX_PACK_SOURCE_COMPARATOR)
+			.thenComparingLong(DfsPackDescription::getLastModified)
+			.thenComparing((a, b) -> Long.compare(b.getFileSize(PACK),
+					a.getFileSize(PACK)))
+			.thenComparing((a, b) -> Long.compare(b.getObjectCount(),
+					a.getObjectCount()))
+			.thenComparing((a, b) -> Integer
+					.signum(a.getPackName().compareTo(b.getPackName())));
+
+	/**
+	 * Comparator for ordering packs inside a multipack index.
+	 * <p>
+	 * Places base {@link PackSource#GC} packs before incremental
+	 * {@link PackSource#GC_PART} packs (and {@link PackSource#GC_REST} before
+	 * {@link PackSource#GC_REST_PART}), then sorts packs of the same source
+	 * oldest-first by modification time so preserved packs keep a stable prefix
+	 * across incremental GC runs (enabling MIDX bitmap prefix reuse). Ties are
+	 * broken by larger pack size, larger object count, and pack name for a
+	 * deterministic order.
+	 *
+	 * @return comparator for ordering packs inside a multipack index.
+	 */
+	public static Comparator<DfsPackDescription> midxPackComparator() {
+		return MIDX_PACK_COMPARATOR;
+	}
+
 	static Comparator<DfsPackDescription> reftableComparator() {
 		return (a, b) -> {
 				// GC, COMPACT reftables first by reversing default order.
