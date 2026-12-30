@@ -79,6 +79,24 @@
       "message": "I am giving a -1, but if you read the feedback, I believe we should rediscuss the overall approach. If we fix the root cause of the problem, we don\u0027t need this change at all.",
       "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "c7d3a7b8_f9ee65ed",
+        "filename": "/PATCHSET_LEVEL",
+        "patchSetId": 5
+      },
+      "lineNbr": 0,
+      "author": {
+        "id": 1040214
+      },
+      "writtenOn": "2026-12-30T17:08:48Z",
+      "side": 1,
+      "message": "I\u0027ve been thinking about a different way to approach this issue after your comments on the change. I have a couple of questions on tradeoffs and a proposal, please let me know if the idea sounds right.\n\nThe problem: So conceptually we have these immutable tables (eg: 001.ref, 002.ref), so there is no fundamental issue in reading them concurrently. There is also no issue between readers and a writer who is just appending new refs (003.ref). Writers just need to serialize against each other when updating tables.list, so that part is straightforward. The problem is when a push triggers an autoCompact (or full compaction) to merge tables into 001-002.ref and has to close and delete 001.ref and 002.ref. It needs to wait for current in flight readers reading 001.ref and 002.ref to finish before closing and deleting those old files.\n\nIn CGIT, each reader is its own process so unlinking old .ref files doesn\u0027t break other readers, whereas in Gerrit/JGit all threads share a single FileRepository and FileReftableStack in the same JVM.\n\nIn the current system JGit is serializing all reads and writes on a single basic lock which prevents even multiple readers from running concurrently. My initial proposal was to workaround this by caching the refs so concurrent readers can access the data without waiting on the lock.\nIf we want to solve the lock contention properly (without relying on a cache) this is what I\u0027m thinking:\n\nMake ReftableReader (and BlockSource / BlockReader) thread safe, so multiple readers can read concurrently.\n2 (a). Convert the ReentrantLock to a fair ReentrantReadWriteLock. Since ReftableReader is now thread safe, multiple readers can go through the lock without waiting. If a write comes through, it waits for current readers to release the lock, does the ref update and releases the lock; any new readers are queued behind the writer and let through once the writer is done.\n2 (b). Another further optimization over this would be to use two separate locks inside FileReftableDatabase: one RW lock to keep open .ref files from being closed while readers are using them, and one lock only for writers. All readers go through the RW read lock and read concurrently. When a writer comes in, it serializes on the writer-only lock. If the ref update doesn\u0027t require compaction, it never acquires the RW lock and just writes the new 003.ref, updates tables.list, and swaps the in-memory stack, so current readers are not affected at all. If it does require compaction, the neat thing is readers can still continue while the writer creates 001-002.ref, updates tables.list, and swaps the in-memory stack pointer (so any new readers immediately start using 001-002.ref). Only after that does the writer acquire the RW write lock to wait for already in-flight readers to finish, close the old 001.ref and 002.ref files, release the lock, and then delete them.\n\nDoes this approach sound reasonable, and are there any tradeoffs or edge cases you\u0027d be worried about with going the 2(b) route in FileReftableDatabase?",
+      "parentUuid": "2a8bb5a6_49c5fe44",
+      "revId": "56e0a5a3fa572df8d47d007639ed528c68fa5647",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
