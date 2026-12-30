@@ -37,6 +37,24 @@
     {
       "unresolved": true,
       "key": {
+        "uuid": "442d48c1_c862f580",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 207,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-30T09:09:53Z",
+      "side": 1,
+      "message": "Done, setCoveredByMidx() is removed. \n\nOne more change was needed: Pack.onOpenPack() called idx() to check the pack against its index, so the first read by offset still loaded the .idx. \n\nIt now checks only against an index that is already in memory. Normal packs always have it loaded by then. For packs read through the midx, the pack checksum is remembered and compared when the index is loaded later.",
+      "parentUuid": "45f2bd01_3e6e1e90",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
         "uuid": "f143239c_1aac3eaf",
         "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
         "patchSetId": 1
@@ -48,6 +66,24 @@
       "writtenOn": "2026-12-29T20:51:11Z",
       "side": 1,
       "message": "Name it \"get\", as this is another way to do the same, but the caller already knows the offset.",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "3c3e24a3_f31333cf",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 460,
+      "author": {
+        "id": 1012795
+      },
+      "writtenOn": "2026-12-30T09:09:53Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "f143239c_1aac3eaf",
       "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
