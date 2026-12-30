@@ -53,6 +53,24 @@
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     },
     {
+      "unresolved": false,
+      "key": {
+        "uuid": "9f73f28b_d9817fe7",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 207,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-30T17:57:28Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "442d48c1_c862f580",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
       "unresolved": true,
       "key": {
         "uuid": "f143239c_1aac3eaf",
@@ -84,6 +102,24 @@
       "side": 1,
       "message": "Done",
       "parentUuid": "f143239c_1aac3eaf",
+      "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "c681c076_ed6460f9",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/Pack.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 460,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-30T17:57:28Z",
+      "side": 1,
+      "message": "Done",
+      "parentUuid": "3c3e24a3_f31333cf",
       "revId": "0e536262d8363c62b4f01ac77fcbef4de1e115e1",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
