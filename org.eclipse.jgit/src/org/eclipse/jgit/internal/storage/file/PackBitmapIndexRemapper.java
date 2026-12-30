@@ -21,6 +21,7 @@ import org.eclipse.jgit.lib.ObjectId;
 
 import com.googlecode.javaewah.EWAHCompressedBitmap;
 import com.googlecode.javaewah.IntIterator;
+import com.googlecode.javaewah.IteratingRLW;
 
 /**
  * A PackBitmapIndex that remaps the bitmaps in the previous index to the
@@ -36,7 +37,7 @@ public class PackBitmapIndexRemapper
 	private final BitSet inflated;
 	private final int[] prevToNewMapping;
 
-	private final boolean reuseOldBitmapAsIs;
+	private final int matchingPrefixLen;
 
 	/**
 	 * A PackBitmapIndex that maps the positions in the prevBitmapIndex to the
@@ -67,27 +68,39 @@ public class PackBitmapIndexRemapper
 		this.newPackIndex = newPackIndex;
 		this.inflated = null;
 		this.prevToNewMapping = null;
-		this.reuseOldBitmapAsIs = false;
+		this.matchingPrefixLen = 0;
 	}
 
 	private PackBitmapIndexRemapper(
 			BasePackBitmapIndex oldPackIndex, PackBitmapIndex newPackIndex) {
 		this.oldPackIndex = oldPackIndex;
 		this.newPackIndex = newPackIndex;
-		inflated = new BitSet(newPackIndex.getObjectCount());
 
-		int[] prevToNewMappingTmp = new int[oldPackIndex.getObjectCount()];
-		boolean allPositionsMatch = true;
-		for (int pos = 0; pos < prevToNewMappingTmp.length; pos++) {
-			prevToNewMappingTmp[pos] = newPackIndex
-					.findPosition(oldPackIndex.getObject(pos));
-			if (prevToNewMappingTmp[pos] != pos) {
-				allPositionsMatch = false;
-			}
+		int oldCount = oldPackIndex.getObjectCount();
+		int newCount = newPackIndex.getObjectCount();
+		int minCount = Math.min(oldCount, newCount);
+		int prefix = 0;
+		while (prefix < minCount
+				&& oldPackIndex.getObject(prefix)
+						.equals(newPackIndex.getObject(prefix))) {
+			prefix++;
 		}
-		this.reuseOldBitmapAsIs = allPositionsMatch;
-		// We do not need it!
-		this.prevToNewMapping = allPositionsMatch ? null : prevToNewMappingTmp;
+		this.matchingPrefixLen = prefix;
+
+		if (prefix == oldCount) {
+			this.inflated = null;
+			this.prevToNewMapping = null;
+		} else {
+			this.inflated = new BitSet(newCount);
+			int[] tailMapping = new int[oldCount - prefix];
+			for (int pos = prefix; pos < oldCount; pos++) {
+				ObjectId obj = oldPackIndex.getObject(pos);
+				tailMapping[pos - prefix] = pos < newCount
+						&& obj.equals(newPackIndex.getObject(pos)) ? pos
+								: newPackIndex.findPosition(obj);
+			}
+			this.prevToNewMapping = tailMapping;
+		}
 	}
 
 	@Override
@@ -180,27 +193,82 @@ public class PackBitmapIndexRemapper
 		if (newPackIndex.findPosition(objectId) == -1)
 			return null;
 
-		if (reuseOldBitmapAsIs) {
-			return oldBitmap.getBitmap();
-		}
-
-		inflated.clear();
 		EWAHCompressedBitmap oldEWAHBitmap = oldBitmap
 				.getBitmapWithoutCaching();
 		if (oldEWAHBitmap.sizeInBits() > oldPackIndex.getObjectCount()) {
 			throw new IllegalStateException(String.format(
-					"Bitmap from old index has %d bits but index has only %d objects (new index has %d objects)",
-					oldEWAHBitmap.sizeInBits(), oldPackIndex.getObjectCount(),
+					"Bitmap from old index has %d bits but index has only %d objects (new index has %d objects)", //$NON-NLS-1$
+					oldEWAHBitmap.sizeInBits(),
+					oldPackIndex.getObjectCount(),
 					newPackIndex.getObjectCount()));
 		}
 
+		if (oldEWAHBitmap.sizeInBits() <= matchingPrefixLen
+				|| (matchingPrefixLen > 0
+						&& oldEWAHBitmap.sizeInBits() <= newPackIndex
+								.getObjectCount()
+						&& !hasBitAtOrAbove(oldEWAHBitmap,
+								matchingPrefixLen))) {
+			return oldEWAHBitmap;
+		}
+
+		inflated.clear();
 		for (IntIterator i = oldEWAHBitmap.intIterator(); i.hasNext();) {
-			inflated.set(prevToNewMapping[i.next()]);
+			int oldPos = i.next();
+			int newPos = oldPos < matchingPrefixLen ? oldPos
+					: prevToNewMapping[oldPos - matchingPrefixLen];
+			inflated.set(newPos);
 		}
 
 		bitmap = inflated.toEWAHCompressedBitmap();
 		bitmap.trim();
 		return bitmap;
+	}
+
+	private static boolean hasBitAtOrAbove(EWAHCompressedBitmap bitmap,
+			int threshold) {
+		if (bitmap.sizeInBits() <= threshold) {
+			return false;
+		}
+		int wordsToSkip = threshold / EWAHCompressedBitmap.WORD_IN_BITS;
+		int bitOffset = threshold % EWAHCompressedBitmap.WORD_IN_BITS;
+		IteratingRLW it = bitmap.getIteratingRLW();
+		if (wordsToSkip > 0) {
+			it.discardFirstWords(wordsToSkip);
+		}
+		if (it.size() == 0) {
+			return false;
+		}
+		if (bitOffset > 0) {
+			if (it.getRunningLength() > 0) {
+				if (it.getRunningBit()) {
+					return true;
+				}
+				it.discardFirstWords(1);
+			} else {
+				if ((it.getLiteralWordAt(0) >>> bitOffset) != 0) {
+					return true;
+				}
+				it.discardFirstWords(1);
+			}
+		}
+		while (it.size() > 0) {
+			if (it.getRunningLength() > 0) {
+				if (it.getRunningBit()) {
+					return true;
+				}
+				it.discardRunningWords();
+				continue;
+			}
+			int numLiterals = it.getNumberOfLiteralWords();
+			for (int i = 0; i < numLiterals; i++) {
+				if (it.getLiteralWordAt(i) != 0) {
+					return true;
+				}
+			}
+			it.discardLiteralWords(numLiterals);
+		}
+		return false;
 	}
 
 	/** An entry in the old PackBitmapIndex. */
