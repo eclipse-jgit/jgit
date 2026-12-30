@@ -34,6 +34,23 @@
       "parentUuid": "e4f90a8c_086d830e",
       "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": true,
+      "key": {
+        "uuid": "1be60a22_2cae9759",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackBitmapIndexRemapper.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 83,
+      "author": {
+        "id": 1037595
+      },
+      "writtenOn": "2026-12-30T20:56:45Z",
+      "side": 1,
+      "message": "Is there a way we could do this faster? This iteration is on the order of 40gb for a repo like chromium.\n\nWe could iterate over the packs 1 by 1 until we find the first one that changes. Only then would we iterate over each object to find the first different object in that pack.",
+      "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
