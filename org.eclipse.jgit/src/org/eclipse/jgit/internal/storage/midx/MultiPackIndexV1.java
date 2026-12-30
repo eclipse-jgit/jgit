@@ -72,7 +72,7 @@ class MultiPackIndexV1 implements MultiPackIndex {
 
 	@Override
 	public int findBitmapPosition(PackOffset po) {
-		return ridx.findBitmapPosition(po);
+		return ridx.findBitmapPosition(po.getPackId(), po.getOffset());
 	}
 
 	@Override
@@ -447,8 +447,11 @@ class MultiPackIndexV1 implements MultiPackIndex {
 			this.offsets = offsets;
 		}
 
-		public int findBitmapPosition(PackOffset po) {
+		public int findBitmapPosition(int packId, long offset) {
 			if (bitmapPackOrder == null || bitmappedPackfiles == null) {
+				return -1;
+			}
+			if (packId < 0 || (packId * 8) + 8 > bitmappedPackfiles.length) {
 				return -1;
 			}
 
@@ -461,22 +464,21 @@ class MultiPackIndexV1 implements MultiPackIndex {
 			 * below) to contain an object from that pack. - The number of bits
 			 * whose objects are selected from that pack.
 			 */
-			int packStartBit = NB.decodeInt32(bitmappedPackfiles,
-					po.getPackId() * 8);
+			int packStartBit = NB.decodeInt32(bitmappedPackfiles, packId * 8);
 			int packBitLength = NB.decodeInt32(bitmappedPackfiles,
-					(po.getPackId() * 8) + 4);
-			return binarySearch(packStartBit, packStartBit + packBitLength, po);
+					(packId * 8) + 4);
+			return binarySearch(packStartBit, packStartBit + packBitLength,
+					offset);
 		}
 
-		private int binarySearch(int start, int end, PackOffset needle) {
-			PackOffset result = new PackOffset();
+		private int binarySearch(int start, int end, long offset) {
 			int low = start;
 			int high = end;
 			while (low < high) {
 				int mid = (low + high) >>> 1;
 				int midxPosition = NB.decodeInt32(bitmapPackOrder, mid * 4);
-				offsets.getObjectOffset(midxPosition, result);
-				int cmp = needle.compareTo(result);
+				long midOffset = offsets.getOffset(midxPosition);
+				int cmp = Long.compare(offset, midOffset);
 				if (cmp < 0) {
 					high = mid;
 				} else if (cmp == 0) {
