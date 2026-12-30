@@ -51,6 +51,24 @@
       "message": "Is there a way we could do this faster? This iteration is on the order of 40gb for a repo like chromium.\n\nWe could iterate over the packs 1 by 1 until we find the first one that changes. Only then would we iterate over each object to find the first different object in that pack.",
       "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
       "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "b7023e5c_eb604513",
+        "filename": "org.eclipse.jgit/src/org/eclipse/jgit/internal/storage/file/PackBitmapIndexRemapper.java",
+        "patchSetId": 1
+      },
+      "lineNbr": 83,
+      "author": {
+        "id": 1020855
+      },
+      "writtenOn": "2026-12-30T21:26:30Z",
+      "side": 1,
+      "message": "Not directly here. At this level we only have the indexes.\n\nOn full GC the loop exits at prefix \u003d 0 immediately; on incremental MIDX GC it does scan the preserved prefix once, which is still faster than the previous O(N log N) findPosition loop.\n\nLet submit this, that is an improvement and work in a follow-up on a more clever way to find the prefix based on packs.",
+      "parentUuid": "1be60a22_2cae9759",
+      "revId": "54c80af94f8ca2829a5f96e9419e11d90a3eb273",
+      "serverId": "d5d70762-12d0-45a1-890d-524b12d3f735"
     }
   ]
 }
