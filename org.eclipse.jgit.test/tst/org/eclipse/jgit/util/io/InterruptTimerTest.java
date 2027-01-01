@@ -12,12 +12,16 @@ package org.eclipse.jgit.util.io;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.After;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -86,6 +90,20 @@ public class InterruptTimerTest {
 			Thread.currentThread().interrupt();
 		}
 		assertEquals("Was Not Interrupted Even After End", interrupted, 0);
+	}
+
+	@Test
+	public void testNotInterruptedAfterEndRacingTheTimeout() throws Exception {
+		for (int i = 0; i < REPEATS * 5; i++) {
+			timer.begin(TIMEOUT_TOO_SHORT);
+			long expires = System.nanoTime() + TIMEOUT_TOO_SHORT * 1_000_000L;
+			while (System.nanoTime() < expires)
+				Thread.onSpinWait();
+			timer.end();
+			assertFalse("Interrupted After End",
+					Thread.currentThread().isInterrupted());
+			Thread.sleep(TIMEOUT_TOO_SHORT * 2);
+		}
 	}
 
 	@Test
@@ -207,6 +225,65 @@ public class InterruptTimerTest {
 		for (Thread w : workers)
 			w.join();
 		assertEquals("Timers Interrupted Wrongly", 0, wrong.get());
+	}
+
+	@Test
+	public void testNotInterruptedAfterEndFollowingFireAndTerminate() {
+		InterruptTimer other = new InterruptTimer();
+		other.begin(TIMEOUT_TOO_SHORT);
+		long expires = System.nanoTime() + TOO_LONG * 1_000_000L;
+		while (!Thread.currentThread().isInterrupted()
+				&& System.nanoTime() < expires)
+			Thread.onSpinWait();
+		assertTrue("Timer Fired", Thread.currentThread().isInterrupted());
+		Thread terminator = new Thread(other::terminate);
+		terminator.start();
+		while (terminator.isAlive())
+			Thread.onSpinWait();
+		other.end();
+		assertFalse("Interrupted After End",
+				Thread.currentThread().isInterrupted());
+	}
+
+	@Test
+	public void testEndKeepsInterruptNotCausedByTimer() {
+		timer.begin(TIMEOUT_LONG_ENOUGH);
+		Thread.currentThread().interrupt();
+		timer.end();
+		assertTrue("Interrupt Cleared After Begin", Thread.interrupted());
+
+		Thread.currentThread().interrupt();
+		timer.end();
+		assertTrue("Interrupt Cleared Without Begin", Thread.interrupted());
+	}
+
+	@Test
+	public void testInterruptingTimerThreadDoesNotSpin() throws Exception {
+		Thread timerThread = null;
+		for (Thread t : active())
+			if (t instanceof InterruptTimer.TimerThread)
+				timerThread = t;
+		ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+		Assume.assumeNotNull(timerThread);
+		Assume.assumeTrue(threads.isThreadCpuTimeSupported());
+		timerThread.interrupt();
+		Thread.sleep(TOO_LONG);
+		long before = threads.getThreadCpuTime(timerThread.getId());
+		Thread.sleep(TOO_LONG * 2);
+		long spentMillis = (threads.getThreadCpuTime(timerThread.getId())
+				- before) / 1_000_000;
+		assertTrue("Timer Thread Spins", spentMillis < TOO_LONG);
+
+		int interrupted = 0;
+		try {
+			timer.begin(TIMEOUT_TOO_SHORT);
+			Thread.sleep(TOO_LONG);
+			timer.end();
+		} catch (InterruptedException e) {
+			interrupted++;
+			Thread.currentThread().interrupt();
+		}
+		assertEquals("Was Interrupted", interrupted, 1);
 	}
 
 	@Test
