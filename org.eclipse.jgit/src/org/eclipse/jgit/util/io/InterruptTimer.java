@@ -15,6 +15,8 @@ import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 import org.eclipse.jgit.internal.JGitText;
 
@@ -59,11 +61,14 @@ public final class InterruptTimer {
 	/** The deadline of a timer which is not armed. */
 	private static final long UNARMED = 0;
 
+	/** The deadline of a timer which the timer thread has fired. */
+	private static final long INTERRUPTING = -1;
+
 	/**
-	 * Time in ms when the timer fires, or UNARMED. Guarded by
-	 * synchronizing on {@link TimerThread}.
+	 * Time in ms when the timer should fire, UNARMED when it is not armed, or
+	 * INTERRUPTING once the timer thread fired on it.
 	 */
-	long deadline;
+	final AtomicLong deadline = new AtomicLong();
 
 	private Thread callingThread;
 
@@ -156,19 +161,21 @@ public final class InterruptTimer {
 	/**
 	 * Timer thread, able to serve any number of {@link InterruptTimer}s.
 	 * <p>
-	 * Every timer is kept in a set from the time it is created until it is
-	 * terminated, and arming or ending a timer only changes its own deadline.
-	 * The thread sleeps until the earliest deadline of the armed timers,
-	 * interrupting the calling thread of every timer whose deadline has passed.
-	 * One thread at a time is current, and all state is accessed only while
-	 * synchronized on this class.
+	 * The thread sleeps until the earliest deadline of the armed timers, then
+	 * interrupts the calling thread of each timer that is due. Arming and
+	 * ending a timer only change its own deadline, so they rarely need a
+	 * lock. The monitor of this class is held for a scan, and for changes to
+	 * the set of timers or to the current thread.
 	 */
 	static final class TimerThread extends Thread {
 		/** Longest the timer thread sleeps between checks while idle. */
 		private static final long IDLE_SLEEP_MILLIS = 1000;
 
-		/** The thread serving the timers, replaced when it starts shutting down. */
-		private static TimerThread current;
+		/**
+		 * The thread serving the timers. It can be replaced once it starts
+		 * shutting down. Guarded by synchronizing on this class.
+		 */
+		private static volatile TimerThread current;
 
 		/**
 		 * All timers not yet terminated. Held weakly, so that one which was
@@ -179,7 +186,7 @@ public final class InterruptTimer {
 				.newSetFromMap(new WeakHashMap<>());
 
 		/** Time run() will next wake without being notified. */
-		private long nextWakeUpTimeMillis;
+		private volatile long nextWakeUpTimeMillis;
 
 		/** Once set, this TimerThread should no longer be used. */
 		private boolean terminated;
@@ -191,31 +198,36 @@ public final class InterruptTimer {
 
 		@Override
 		public void run() {
-			synchronized (TimerThread.class) {
-				while (current == this && !terminated) {
-					try {
-						if (timers.isEmpty()) {
-							terminated = true;
-							return;
-						}
-						long now = now();
-						nextWakeUpTimeMillis = getNextWakeUpTimeMillis(now);
-						TimerThread.class.wait(nextWakeUpTimeMillis - now);
-					} catch (InterruptedException e) {
-						// Treat an interrupt as notice to examine state.
+			while (true) {
+				long next;
+				synchronized (TimerThread.class) {
+					if (current != this || terminated) {
+						return;
 					}
+					if (timers.isEmpty()) {
+						terminated = true;
+						return;
+					}
+					next = getNextWakeUpTimeMillis(now());
 				}
+				if (nextWakeUpTimeMillis != next) {
+					nextWakeUpTimeMillis = next;
+					continue;
+				}
+				// Sleep until the earliest deadline. A wake up before this
+				// call is not lost, as unpark leaves a permit.
+				long sleepMillis = nextWakeUpTimeMillis - now();
+				LockSupport.parkNanos(this, sleepMillis * 1_000_000L);
 			}
 		}
 
 		/**
-		 * Get the time run() should next wake without being notified, after
-		 * interrupting the callers of the timers which are due.
+		 * Interrupt the callers of the timers which are due. The monitor of
+		 * this class must be held.
 		 *
 		 * @param now
 		 *            the current time in ms
-		 * @return the earliest deadline of the armed timers, else a time to
-		 *         check again
+		 * @return the time to wake up next, as {@link #nextWakeUpTimeMillis}
 		 */
 		private long getNextWakeUpTimeMillis(long now) {
 			long next = UNARMED;
@@ -243,38 +255,54 @@ public final class InterruptTimer {
 		 */
 		private long getDeadlineOrInterruptIfNeeded(InterruptTimer timer,
 				long now) {
-			if (timer.deadline == UNARMED || timer.deadline > now) {
-				return timer.deadline;
+			long deadline = timer.deadline.get();
+			if (deadline == UNARMED || deadline == INTERRUPTING) {
+				return UNARMED;
 			}
-			timer.deadline = UNARMED;
-			timer.callingThread.interrupt();
+			if (deadline > now) {
+				return deadline;
+			}
+			// Interrupt thread unless already in end()
+			if (timer.deadline.compareAndSet(deadline, INTERRUPTING)) {
+				timer.callingThread.interrupt();
+			}
 			return UNARMED;
 		}
 
-		public static synchronized void register(InterruptTimer timer) {
-			if (current == null || current.terminated) {
-				TimerThread thread = new TimerThread();
-				thread.start(); // if this fails, don't leave current unstarted
-				current = thread;
+		public static void register(InterruptTimer timer) {
+			synchronized (TimerThread.class) {
+				if (current == null || current.terminated) {
+					TimerThread thread = new TimerThread();
+					thread.start(); // if this fails, don't leave current unstarted
+					current = thread;
+				}
+				current.timers.add(timer);
 			}
-			current.timers.add(timer);
 		}
 
-		public static synchronized void begin(
-				InterruptTimer timer, int timeoutMillis) {
+		public static void begin(InterruptTimer timer, int timeoutMillis) {
 			timer.callingThread = Thread.currentThread();
-			timer.deadline = now() + timeoutMillis;
-			if (timer.deadline < current.nextWakeUpTimeMillis) {
-				TimerThread.class.notifyAll();
-			} // else avoid the expensive notify when the runloop will already wake in time
+			long deadline = now() + timeoutMillis;
+			timer.deadline.set(deadline);
+			TimerThread timerThread = current;
+			if (deadline < timerThread.nextWakeUpTimeMillis) {
+				LockSupport.unpark(timerThread);
+			}
 		}
 
-		public static synchronized void end(InterruptTimer timer) {
-			if (timer.deadline == UNARMED) {
-				// Already fired (or not armed): clear any interrupt delivered.
+		public static void end(InterruptTimer timer) {
+			long deadline = timer.deadline.get();
+			if (deadline == UNARMED || deadline == INTERRUPTING
+					|| !timer.deadline.compareAndSet(deadline, UNARMED)) {
+				// Since timeout interrupts get delivered while synchronized on
+				// this class, synchronizing on it waits for any in-flight
+				// delivery, so it can be cleared and no timeout reaches
+				// callers after entering end().
+				synchronized (TimerThread.class) {
+					// Wait for a scan in progress.
+				}
+				timer.deadline.set(UNARMED);
 				Thread.interrupted();
-			} else {
-				timer.deadline = UNARMED;
 			}
 		}
 
@@ -285,12 +313,12 @@ public final class InterruptTimer {
 		 */
 		public static synchronized Optional<TimerThread> terminate(
 				InterruptTimer timer) {
-			timer.deadline = UNARMED;
+			timer.deadline.set(UNARMED);
 			if (current != null) {
 				current.timers.remove(timer);
 				if (current.timers.isEmpty()) {
 					current.terminated = true;
-					TimerThread.class.notifyAll();
+					LockSupport.unpark(current);
 					return Optional.of(current);
 				}
 			}
@@ -298,8 +326,8 @@ public final class InterruptTimer {
 		}
 
 		/**
-		 * Whether a deadline is a time at which the timer will fire, and not
-		 * UNARMED.
+		 * Whether a deadline is a time at which the timer will fire, and neither
+		 * UNARMED nor INTERRUPTING.
 		 */
 		private static boolean isArmed(long deadline) {
 			return deadline > 0;

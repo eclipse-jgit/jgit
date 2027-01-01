@@ -89,6 +89,20 @@ public class InterruptTimerTest {
 	}
 
 	@Test
+	public void testNotInterruptedAfterEndRacingTheTimeout() throws Exception {
+		for (int i = 0; i < REPEATS * 5; i++) {
+			timer.begin(TIMEOUT_TOO_SHORT);
+			long expires = System.nanoTime() + TIMEOUT_TOO_SHORT * 1_000_000L;
+			while (System.nanoTime() < expires)
+				Thread.onSpinWait();
+			timer.end();
+			assertFalse("Interrupted After End",
+					Thread.currentThread().isInterrupted());
+			Thread.sleep(TIMEOUT_TOO_SHORT * 2);
+		}
+	}
+
+	@Test
 	public void testRestartBeforeTimeout() {
 		int interrupted = 0;
 		try {
